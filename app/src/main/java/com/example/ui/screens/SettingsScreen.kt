@@ -519,21 +519,12 @@ fun SettingsScreen(
                                     onDescriptionTargetLangChange = { next ->
                                         viewModel.updateSettings { it.copy(descriptionTargetLang = next) }
                                     },
-                                    manhwaTranslationTargetLang = currentSettings.manhwaTranslationTargetLang,
-                                    onManhwaTranslationTargetLangChange = { next ->
-                                        viewModel.updateSettings { it.copy(manhwaTranslationTargetLang = next) }
-                                    },
-                                    manhwaTranslationProvider = currentSettings.manhwaTranslationProvider,
-                                    onManhwaTranslationProviderChange = { next ->
-                                        viewModel.updateSettings { it.copy(manhwaTranslationProvider = next) }
-                                    },
                                     modifier = contentModifier
                                 )
                             }
                         }
                         SettingsSection.CAPTIONS_SUBTITLES,
-                        SettingsSection.CAPTIONS_DESCRIPTIONS,
-                        SettingsSection.CAPTIONS_MANHWA -> {
+                        SettingsSection.CAPTIONS_DESCRIPTIONS -> {
                             LaunchedEffect(section) {
                                 currentSection = SettingsSection.CAPTIONS
                             }
@@ -1073,6 +1064,7 @@ private fun SettingsIntegrationsUnifiedContent(
         com.example.network.torrent.Xxxclub.hydrateSmartDateSearch(context)
     }
     val smartDateSearchEnabled by com.example.network.torrent.Xxxclub.smartDateSearchEnabled.collectAsStateWithLifecycle()
+    val vrCategorySearchEnabled by com.example.network.torrent.Xxxclub.vrCategorySearchEnabled.collectAsStateWithLifecycle()
 
     var torboxKey by remember { mutableStateOf(currentSettings.torboxApiKey) }
     var lastPersistedTorboxKey by remember { mutableStateOf(currentSettings.torboxApiKey) }
@@ -1273,6 +1265,28 @@ private fun SettingsIntegrationsUnifiedContent(
                             )
                         },
                         modifier = Modifier.testTag("settings_xxxclub_smart_date_row")
+                    )
+                    SettingsDivider(colors = settingsColors)
+                    SettingsRow(
+                        title = androidx.compose.ui.res.stringResource(
+                            id = com.example.R.string.settings_integrations_vr_category_search_title
+                        ),
+                        trailing = {
+                            AppSwitch(
+                                checked = vrCategorySearchEnabled,
+                                onCheckedChange = { next ->
+                                    com.example.network.torrent.Xxxclub.setVrCategorySearchEnabled(context, next)
+                                },
+                                modifier = Modifier.testTag("settings_xxxclub_vr_search_switch")
+                            )
+                        },
+                        onClick = {
+                            com.example.network.torrent.Xxxclub.setVrCategorySearchEnabled(
+                                context,
+                                !vrCategorySearchEnabled
+                            )
+                        },
+                        modifier = Modifier.testTag("settings_xxxclub_vr_search_row")
                     )
                 }
             }

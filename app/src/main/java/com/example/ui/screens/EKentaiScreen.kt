@@ -452,7 +452,7 @@ fun EKentaiScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalEdgeFadeMask(modeRowState)
-                    .manhwaElasticOverscroll(
+                    .elasticOverscroll(
                         scrollableState = modeRowState,
                         isHorizontal = true
                     )
@@ -513,7 +513,7 @@ fun EKentaiScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalEdgeFadeMask(toplistRowState)
-                        .manhwaElasticOverscroll(
+                        .elasticOverscroll(
                             scrollableState = toplistRowState,
                             isHorizontal = true
                         )
@@ -560,7 +560,7 @@ fun EKentaiScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalEdgeFadeMask(activeFilterRowState)
-                        .manhwaElasticOverscroll(
+                        .elasticOverscroll(
                             scrollableState = activeFilterRowState,
                             isHorizontal = true
                         )
@@ -621,7 +621,7 @@ fun EKentaiScreen(
                         Box(
                             modifier = Modifier
                                 .height(30.dp)
-                                .manhwaPressSpring(interactionSource = resetInteraction, pressedScale = 0.94f)
+                                .pressSpring(interactionSource = resetInteraction, pressedScale = 0.94f)
                                 .clip(CircleShape)
                                 .background(settingsColors.buttonContainer)
                                 .clickable(
@@ -806,7 +806,7 @@ fun EKentaiScreen(
                                     state = browseGridState,
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .manhwaElasticOverscroll(
+                                        .elasticOverscroll(
                                             scrollableState = browseGridState,
                                             isHorizontal = false,
                                             allowStartStretch = false,
@@ -1117,7 +1117,7 @@ private fun EKentaiClientChip(
     Row(
         modifier = modifier
             .height(36.dp)
-            .manhwaPressSpring(interactionSource = interactionSource, pressedScale = 0.94f)
+            .pressSpring(interactionSource = interactionSource, pressedScale = 0.94f)
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = 0.78f,
@@ -1162,7 +1162,7 @@ private fun EKentaiActiveFilterTag(
     Row(
         modifier = Modifier
             .height(30.dp)
-            .manhwaPressSpring(interactionSource = interactionSource, pressedScale = 0.94f)
+            .pressSpring(interactionSource = interactionSource, pressedScale = 0.94f)
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = 0.78f,
@@ -1257,7 +1257,7 @@ internal fun EKentaiErrorActionBanner(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .manhwaPressSpring(interactionSource = retryInteraction, pressedScale = 0.96f)
+                    .pressSpring(interactionSource = retryInteraction, pressedScale = 0.96f)
                     .clip(CircleShape)
                     .background(settingsColors.buttonContainer)
                     .clickable(
@@ -1283,7 +1283,7 @@ internal fun EKentaiErrorActionBanner(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .manhwaPressSpring(interactionSource = accountInteraction, pressedScale = 0.96f)
+                        .pressSpring(interactionSource = accountInteraction, pressedScale = 0.96f)
                         .clip(CircleShape)
                         .background(settingsColors.buttonContainer)
                         .clickable(
@@ -1309,7 +1309,7 @@ internal fun EKentaiErrorActionBanner(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .manhwaPressSpring(interactionSource = verifyInteraction, pressedScale = 0.96f)
+                    .pressSpring(interactionSource = verifyInteraction, pressedScale = 0.96f)
                     .clip(CircleShape)
                     .background(accent)
                     .clickable(

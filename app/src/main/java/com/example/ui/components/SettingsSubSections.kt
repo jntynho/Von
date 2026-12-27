@@ -1020,33 +1020,17 @@ fun SettingsCaptionsSection(
     translateDescriptions: Boolean = true,
     onTranslateDescriptionsChange: (Boolean) -> Unit = {},
     descriptionTargetLang: String = "ar",
-    onDescriptionTargetLangChange: (String) -> Unit = {},
-    manhwaTranslationTargetLang: String = "ar",
-    onManhwaTranslationTargetLangChange: (String) -> Unit = {},
-    manhwaTranslationProvider: String = "GOOGLE",
-    onManhwaTranslationProviderChange: (String) -> Unit = {}
+    onDescriptionTargetLangChange: (String) -> Unit = {}
 ) {
     val settingsColors = rememberSettingsColors()
     var showPreferredCaptionLangDialog by remember { mutableStateOf(false) }
     var showDescriptionTargetLangDialog by remember { mutableStateOf(false) }
-    var showManhwaTargetLangDialog by remember { mutableStateOf(false) }
-    var showManhwaProviderDialog by remember { mutableStateOf(false) }
 
     val preferredCaptionDisplay = remember(preferredCaptionLang) {
         GoogleTranslateService.getLanguageDisplayName(preferredCaptionLang)
     }
     val descriptionTargetDisplay = remember(descriptionTargetLang) {
         GoogleTranslateService.getLanguageDisplayName(descriptionTargetLang)
-    }
-    val manhwaTargetDisplay = remember(manhwaTranslationTargetLang) {
-        GoogleTranslateService.getLanguageDisplayName(manhwaTranslationTargetLang)
-    }
-    val manhwaProviderDisplay = remember(manhwaTranslationProvider) {
-        if (manhwaTranslationProvider.equals("AI", ignoreCase = true)) {
-            "AI (Gemini)"
-        } else {
-            "Google Translate"
-        }
     }
 
     Column(
@@ -1127,41 +1111,6 @@ fun SettingsCaptionsSection(
                 }
             }
         }
-
-        // 3. Manhwa Chapter Translation
-        Column {
-            SettingsSectionHeader(text = "Manhwa Translation")
-
-            GroupedCard {
-                SettingsRow(
-                    title = "Target Language",
-                    iconRole = AppIconRole.LANGUAGE_WEB,
-                    trailing = {
-                        SettingsValueChevron(
-                            value = manhwaTargetDisplay,
-                            colors = settingsColors
-                        )
-                    },
-                    onClick = { showManhwaTargetLangDialog = true },
-                    modifier = Modifier.testTag("manhwa_translation_language_row")
-                )
-
-                SettingsDivider()
-
-                SettingsRow(
-                    title = "Translation Engine",
-                    iconRole = AppIconRole.TRANSLATE,
-                    trailing = {
-                        SettingsValueChevron(
-                            value = manhwaProviderDisplay,
-                            colors = settingsColors
-                        )
-                    },
-                    onClick = { showManhwaProviderDialog = true },
-                    modifier = Modifier.testTag("manhwa_translation_engine_row")
-                )
-            }
-        }
     }
 
     if (showPreferredCaptionLangDialog) {
@@ -1182,116 +1131,6 @@ fun SettingsCaptionsSection(
             onDismiss = { showDescriptionTargetLangDialog = false },
             dialogTestTag = "description_target_lang_dialog"
         )
-    }
-
-    if (showManhwaTargetLangDialog) {
-        SystemLocalesLanguagePickerDialog(
-            title = "Manhwa Target Language",
-            selectedLanguageCode = manhwaTranslationTargetLang,
-            onSelectLanguage = onManhwaTranslationTargetLangChange,
-            onDismiss = { showManhwaTargetLangDialog = false },
-            dialogTestTag = "manhwa_target_lang_dialog"
-        )
-    }
-
-    if (showManhwaProviderDialog) {
-        ManhwaTranslationEnginePickerDialog(
-            selectedProvider = manhwaTranslationProvider,
-            onSelectProvider = onManhwaTranslationProviderChange,
-            onDismiss = { showManhwaProviderDialog = false }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ManhwaTranslationEnginePickerDialog(
-    selectedProvider: String,
-    onSelectProvider: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val settingsColors = rememberSettingsColors()
-    val options = remember {
-        listOf(
-            Triple(
-                "GOOGLE",
-                "Google Translate",
-                "Fast online translation without requiring an API key"
-            ),
-            Triple(
-                "AI",
-                "AI (Gemini)",
-                "Natural dialogue-aware translation + raw scan fallback using your Gemini API key"
-            )
-        )
-    }
-    var pendingProvider by remember(selectedProvider) {
-        mutableStateOf(if (selectedProvider.equals("AI", ignoreCase = true)) "AI" else "GOOGLE")
-    }
-
-    SettingsModalBottomSheet(
-        title = "Manhwa Translation Engine",
-        onDismissRequest = onDismiss,
-        colors = settingsColors,
-        modifier = Modifier.testTag("manhwa_translation_engine_dialog")
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            GroupedCard(colors = settingsColors) {
-                options.forEachIndexed { index, (id, title, subtitle) ->
-                    val isSelected = pendingProvider.equals(id, ignoreCase = true)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 58.dp)
-                            .clickable { pendingProvider = id }
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .testTag("manhwa_engine_option_${id.lowercase()}"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = title,
-                            color = settingsColors.textPrimary,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        )
-                        SettingsRadioIndicator(
-                            selected = isSelected,
-                            colors = settingsColors
-                        )
-                    }
-                    if (index < options.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            thickness = 0.8.dp,
-                            color = settingsColors.divider
-                        )
-                    }
-                }
-            }
-
-            val animatedDismiss = LocalBottomSheetDismiss.current ?: onDismiss
-            SettingsBottomSheetActionRow(
-                secondaryLabel = "Cancel",
-                onSecondaryClick = animatedDismiss,
-                primaryLabel = "Done",
-                onPrimaryClick = {
-                    onSelectProvider(pendingProvider)
-                    animatedDismiss()
-                },
-                secondaryTestTag = "manhwa_translation_engine_cancel",
-                primaryTestTag = "manhwa_translation_engine_done",
-                colors = settingsColors
-            )
-        }
     }
 }
 

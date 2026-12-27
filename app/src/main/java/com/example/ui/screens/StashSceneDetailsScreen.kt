@@ -205,11 +205,28 @@ fun StashSceneDetailsScreen(
     }
     val latestEffectiveScene by rememberUpdatedState(effectiveSceneForExtractors)
 
+    remember(context) {
+        com.example.ui.components.SceneDetailsCardStylePreferences.hydrate(context)
+        true
+    }
+    val viperGirlsEnabled by com.example.ui.components.SceneDetailsCardStylePreferences.viperGirlsEnabled
+        .collectAsStateWithLifecycle()
+    val latestViperGirlsEnabled by rememberUpdatedState(viperGirlsEnabled)
+
     var photosetResult by remember(scene.id, isCatalogueNativeAvatarScene) {
         mutableStateOf(
             if (isCatalogueNativeAvatarScene) null
-            else com.example.network.Vipercrape.getCachedPhotosetForScene(effectiveSceneForExtractors)
+            else com.example.network.Vipercrape.getCachedPhotosetForScene(
+                scene = effectiveSceneForExtractors,
+                viperGirlsEnabled = viperGirlsEnabled
+            )
         )
+    }
+
+    LaunchedEffect(scene.id, viperGirlsEnabled) {
+        if (!viperGirlsEnabled && !com.example.network.StashDbApiService.isJavScene(latestEffectiveScene)) {
+            photosetResult = null
+        }
     }
 
     val transitionSettledState = com.example.ui.components.LocalScreenTransitionSettledState.current
@@ -229,6 +246,7 @@ fun StashSceneDetailsScreen(
 
     var initialPhotosetAttempted by remember(scene.id) { mutableStateOf(false) }
     var lastPhotosetPerformerKey by remember(scene.id) { mutableStateOf<String?>(null) }
+    var lastPhotosetViperEnabled by remember(scene.id) { mutableStateOf<Boolean?>(null) }
 
     LaunchedEffect(scene.id) {
         com.example.ui.components.awaitScreenTransitionSettled(transitionSettledState)
@@ -293,11 +311,12 @@ fun StashSceneDetailsScreen(
                 val initialHasInfo = initialSnapshot.femalePerformers.isNotEmpty() ||
                     initialSnapshot.allPerformers.isNotEmpty() ||
                     initialSnapshot.title.isNotBlank()
-                val initialPhotosetDeferred = if (photosetResult == null && initialHasInfo) {
+                val initialPhotosetDeferred = if (photosetResult == null && initialHasInfo && latestViperGirlsEnabled) {
                     async {
                         com.example.network.Vipercrape.extractPhotosetForScene(
                             scene = initialSnapshot,
-                            preferOriginalDirect = activeSettings.highQualityJavPhotoset
+                            preferOriginalDirect = activeSettings.highQualityJavPhotoset,
+                            viperGirlsEnabled = latestViperGirlsEnabled
                         )
                     }
                 } else {
@@ -313,12 +332,13 @@ fun StashSceneDetailsScreen(
                 if (isActive && photosetResult == null && initialExtracted != null && initialExtracted.items.isNotEmpty()) {
                     photosetResult = initialExtracted
                 }
-                val needsRetry = isActive && photosetResult == null &&
+                val needsRetry = isActive && photosetResult == null && latestViperGirlsEnabled &&
                     (initialPhotosetDeferred == null || hasNewPhotosetSearchInputs(initialSnapshot, updatedEffectiveScene))
                 if (needsRetry) {
                     val extracted = com.example.network.Vipercrape.extractPhotosetForScene(
                         scene = updatedEffectiveScene,
-                        preferOriginalDirect = latestSettings.highQualityJavPhotoset
+                        preferOriginalDirect = latestSettings.highQualityJavPhotoset,
+                        viperGirlsEnabled = latestViperGirlsEnabled
                     )
                     if (isActive && photosetResult == null && extracted != null && extracted.items.isNotEmpty()) {
                         photosetResult = extracted
@@ -332,7 +352,7 @@ fun StashSceneDetailsScreen(
                         com.example.network.Vipercrape.extractJavContentIds(initialSnapshot).isNotEmpty() ||
                         (initialSnapshot.isJavStash && !com.example.network.StashDbApiService.extractJavCode(initialSnapshot.code, initialSnapshot.title).isNullOrBlank())
                     )
-                val initialHasWesternInputs = !initialIsJav && (
+                val initialHasWesternInputs = !initialIsJav && latestViperGirlsEnabled && (
                     initialSnapshot.femalePerformers.isNotEmpty() ||
                         initialSnapshot.allPerformers.isNotEmpty() ||
                         initialSnapshot.title.isNotBlank()
@@ -341,7 +361,8 @@ fun StashSceneDetailsScreen(
                     async {
                         com.example.network.Vipercrape.extractPhotosetForScene(
                             scene = initialSnapshot,
-                            preferOriginalDirect = activeSettings.highQualityJavPhotoset
+                            preferOriginalDirect = activeSettings.highQualityJavPhotoset,
+                            viperGirlsEnabled = latestViperGirlsEnabled
                         )
                     }
                 } else {
@@ -376,12 +397,14 @@ fun StashSceneDetailsScreen(
                 if (isActive && photosetResult == null && initialExtracted != null && initialExtracted.items.isNotEmpty()) {
                     photosetResult = initialExtracted
                 }
-                val needsRetry = isActive && photosetResult == null &&
+                val updatedIsJav = com.example.network.StashDbApiService.isJavScene(updatedEffectiveScene)
+                val needsRetry = isActive && photosetResult == null && (updatedIsJav || latestViperGirlsEnabled) &&
                     (initialPhotosetDeferred == null || hasNewPhotosetSearchInputs(initialSnapshot, updatedEffectiveScene))
                 if (needsRetry) {
                     val extracted = com.example.network.Vipercrape.extractPhotosetForScene(
                         scene = updatedEffectiveScene,
-                        preferOriginalDirect = latestSettings.highQualityJavPhotoset
+                        preferOriginalDirect = latestSettings.highQualityJavPhotoset,
+                        viperGirlsEnabled = latestViperGirlsEnabled
                     )
                     if (isActive && photosetResult == null && extracted != null && extracted.items.isNotEmpty()) {
                         photosetResult = extracted
@@ -390,17 +413,27 @@ fun StashSceneDetailsScreen(
             }
         } finally {
             lastPhotosetPerformerKey = effectivePerformerNamesKey
+            lastPhotosetViperEnabled = latestViperGirlsEnabled
             initialPhotosetAttempted = true
         }
     }
 
-    LaunchedEffect(scene.id, initialPhotosetAttempted, effectivePerformerNamesKey) {
+    LaunchedEffect(scene.id, initialPhotosetAttempted, effectivePerformerNamesKey, viperGirlsEnabled) {
         if (!initialPhotosetAttempted || isCatalogueNativeAvatarScene) return@LaunchedEffect
-        if (photosetResult != null || effectivePerformerNamesKey == lastPhotosetPerformerKey) return@LaunchedEffect
+        val isJav = com.example.network.StashDbApiService.isJavScene(latestEffectiveScene)
+        if (!isJav && !viperGirlsEnabled) {
+            lastPhotosetViperEnabled = false
+            return@LaunchedEffect
+        }
+        val performerChanged = effectivePerformerNamesKey != lastPhotosetPerformerKey
+        val viperTurnedOn = !isJav && viperGirlsEnabled && lastPhotosetViperEnabled != true
+        if (photosetResult != null || (!performerChanged && !viperTurnedOn)) return@LaunchedEffect
         lastPhotosetPerformerKey = effectivePerformerNamesKey
+        lastPhotosetViperEnabled = viperGirlsEnabled
         val extracted = com.example.network.Vipercrape.extractPhotosetForScene(
             scene = latestEffectiveScene,
-            preferOriginalDirect = latestSettings.highQualityJavPhotoset
+            preferOriginalDirect = latestSettings.highQualityJavPhotoset,
+            viperGirlsEnabled = viperGirlsEnabled
         )
         if (isActive && photosetResult == null && extracted != null && extracted.items.isNotEmpty()) {
             photosetResult = extracted
@@ -742,10 +775,6 @@ fun StashSceneDetailsScreen(
         hdOverride?.takeIf { it.isNotBlank() }
             ?: currentScene.coverUrl?.trim().orEmpty()
     }
-    remember(context) {
-        com.example.ui.components.SceneDetailsCardStylePreferences.hydrate(context)
-        true
-    }
     val stageCardsEnabled by com.example.ui.components.SceneDetailsCardStylePreferences.stageCardsEnabled
         .collectAsStateWithLifecycle()
     val dominantColorSource by com.example.ui.components.SceneDetailsCardStylePreferences.dominantColorSource
@@ -815,9 +844,8 @@ fun StashSceneDetailsScreen(
     val useDominantTheme = currentSettings.sceneDetailsDominantColor && dominantPalette.isExtracted
     val applyDominantBackdrop = currentSettings.sceneDetailsDominantColor
     val stageIsLight = isAppLightTheme()
-    // Activate Stage-Style card geometry from Frame 0 whenever Dominant Color + Stage-Style
-    // are enabled so cards never shrink/jump from full-bleed after async color extraction completes.
-    val useStageCardsStyle = applyDominantBackdrop && stageCardsEnabled
+    // Stage-Style Cards work independently of Dominant Color Background.
+    val useStageCardsStyle = stageCardsEnabled
     val effectiveHeaderTint = if (useDominantTheme) dominantPalette.onContainerColor else palette.textPrimary
     val effectiveHeaderCircleColor: Color? = if (useDominantTheme) {
         dominantPalette.onContainerColor.copy(alpha = if (stageIsLight) 0.10f else 0.16f)

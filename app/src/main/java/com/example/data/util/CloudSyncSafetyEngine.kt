@@ -7,8 +7,6 @@ import com.example.data.local.entity.SettingsEntity
 import com.example.data.local.entity.StudioEntity
 import com.example.network.CloudVaultProbeResult
 import com.example.network.KanimeSavedItem
-import com.example.network.ManhwaReadScraper
-import com.example.network.ManhwaSavedItem
 import com.example.network.OnlyhavenCreator
 import com.example.network.OnlyhavenSavedPost
 import com.example.network.SexMexScraper
@@ -17,7 +15,6 @@ import com.example.network.SupabaseCloudVaultMeta
 import com.example.network.SupabaseRemoteSnapshot
 import com.example.network.kstreamScraper
 import com.example.util.DecodedBackupData
-import com.example.util.ManhwaProgressSnapshot
 import com.example.util.VaultUiPreferences
 import org.json.JSONArray
 import org.json.JSONObject
@@ -234,8 +231,7 @@ object CloudSyncSafetyEngine {
         savedPawchivePosts: List<OnlyhavenSavedPost> = emptyList(),
         savedKanimeItems: List<KanimeSavedItem> = emptyList(),
         customPornhubCataloguesCount: Int = 0,
-        customXhamsterCataloguesCount: Int = 0,
-        savedManhwaItems: List<ManhwaSavedItem> = emptyList()
+        customXhamsterCataloguesCount: Int = 0
     ): Int {
         val editedSampleSceneIds = links.mapNotNull { link ->
             link.id.trim().takeIf { it in sampleSceneIds && hasCustomSceneEdits(link) }
@@ -266,7 +262,6 @@ object CloudSyncSafetyEngine {
             savedPawchiveCreators.size +
             savedPawchivePosts.size +
             savedKanimeItems.size +
-            savedManhwaItems.size +
             customPornhubCataloguesCount +
             customXhamsterCataloguesCount
     }
@@ -454,8 +449,7 @@ object CloudSyncSafetyEngine {
             savedPawchivePosts = remote.savedPawchivePosts,
             savedKanimeItems = remote.savedKanimeItems,
             customPornhubCataloguesCount = remote.uiPrefs?.customPornhubCatalogues?.size ?: 0,
-            customXhamsterCataloguesCount = remote.uiPrefs?.customXhamsterCatalogues?.size ?: 0,
-            savedManhwaItems = remote.savedManhwaItems
+            customXhamsterCataloguesCount = remote.uiPrefs?.customXhamsterCatalogues?.size ?: 0
         ) > 0
         val stripLocalUntouchedSamples = stripUntouchedSampleDataWhenRemoteHasRealData && remoteHasRealData
         val effectiveLocal = if (stripLocalUntouchedSamples) stripUntouchedSampleData(local) else local
@@ -869,35 +863,6 @@ object CloudSyncSafetyEngine {
             }
         }
 
-        // 7c. Merge Saved Manhwa Titles (union preserving richer fields)
-        val manhwaByKey = LinkedHashMap<String, ManhwaSavedItem>()
-        fun manhwaKey(m: ManhwaSavedItem): String =
-            ManhwaReadScraper.normalizeSeriesKey(m.id, m.title, m.seriesUrl)
-
-        for (m in local.savedManhwaItems) {
-            manhwaByKey[manhwaKey(m)] = m
-        }
-        for (m in remote.savedManhwaItems) {
-            val key = manhwaKey(m)
-            val existing = manhwaByKey[key]
-            if (existing == null) {
-                manhwaByKey[key] = m
-                addedFromRemote++
-            } else {
-                manhwaByKey[key] = existing.copy(
-                    title = existing.title.ifBlank { m.title },
-                    posterUrl = existing.posterUrl.ifBlank { m.posterUrl },
-                    seriesUrl = existing.seriesUrl.ifBlank { m.seriesUrl },
-                    latestChapter = existing.latestChapter.ifBlank { m.latestChapter },
-                    rating = existing.rating.ifBlank { m.rating },
-                    savedAt = minOf(
-                        existing.savedAt.takeIf { it > 0L } ?: m.savedAt,
-                        m.savedAt.takeIf { it > 0L } ?: existing.savedAt
-                    )
-                )
-            }
-        }
-
         // 8. Merge Settings non-destructively
         val mergedSettings = mergeSettings(
             localSettings = local.settings,
@@ -925,7 +890,6 @@ object CloudSyncSafetyEngine {
                 savedPawchiveCreators = pawchiveCreatorsByKey.values.toList(),
                 savedPawchivePosts = pawchivePostsByKey.values.toList(),
                 savedKanimeItems = kanimeByKey.values.toList(),
-                savedManhwaItems = manhwaByKey.values.toList(),
                 settings = mergedSettings,
                 uiPrefs = mergedUiPrefs,
                 historyClearedAtMs = mergedHistoryClearedAtMs,
@@ -1292,25 +1256,6 @@ object CloudSyncSafetyEngine {
             }
         }
 
-        val mergedManhwaProgress = LinkedHashMap<String, ManhwaProgressSnapshot>()
-        mergedManhwaProgress.putAll(secondary.manhwaReadingProgress)
-        for ((k, incoming) in primary.manhwaReadingProgress) {
-            if (k.isBlank() || incoming.chapterUrl.isBlank()) continue
-            val existing = mergedManhwaProgress[k]
-            mergedManhwaProgress[k] = if (existing == null) {
-                incoming
-            } else {
-                when {
-                    incoming.updatedAtMs > existing.updatedAtMs -> incoming
-                    incoming.updatedAtMs < existing.updatedAtMs -> existing
-                    incoming.pageIndex > existing.pageIndex -> incoming
-                    incoming.pageIndex < existing.pageIndex -> existing
-                    incoming.pageScrollOffset >= existing.pageScrollOffset -> incoming
-                    else -> existing
-                }
-            }
-        }
-
         return VaultUiPreferences(
             javHideCompilations = if (primary.javHideCompilations != def.javHideCompilations) primary.javHideCompilations else secondary.javHideCompilations,
             javHideVr = if (primary.javHideVr != def.javHideVr) primary.javHideVr else secondary.javHideVr,
@@ -1327,7 +1272,6 @@ object CloudSyncSafetyEngine {
             savedCreatorsSortOption = pickStr(primary.savedCreatorsSortOption, secondary.savedCreatorsSortOption, def.savedCreatorsSortOption),
             pawchiveSavedSortOption = pickStr(primary.pawchiveSavedSortOption, secondary.pawchiveSavedSortOption, def.pawchiveSavedSortOption),
             kanimeSavedSortOption = pickStr(primary.kanimeSavedSortOption, secondary.kanimeSavedSortOption, def.kanimeSavedSortOption),
-            manhwaSavedSortOption = pickStr(primary.manhwaSavedSortOption, secondary.manhwaSavedSortOption, def.manhwaSavedSortOption),
             ekentaiSavedSortOption = pickStr(primary.ekentaiSavedSortOption, secondary.ekentaiSavedSortOption, def.ekentaiSavedSortOption),
             onlyhavenPostGridColumns = if (primary.onlyhavenPostGridColumns != def.onlyhavenPostGridColumns) primary.onlyhavenPostGridColumns.coerceIn(2, 4) else secondary.onlyhavenPostGridColumns.coerceIn(2, 4),
             pawchivePostGridColumns = if (primary.pawchivePostGridColumns != def.pawchivePostGridColumns) primary.pawchivePostGridColumns.coerceIn(2, 4) else secondary.pawchivePostGridColumns.coerceIn(2, 4),
@@ -1337,8 +1281,7 @@ object CloudSyncSafetyEngine {
             perPornhubProfileSortModes = mergedPhProfileSorts,
             perXhamsterProfileSortModes = mergedXhProfileSorts,
             perXhamsterProfileQualityFilters = mergedXhProfileQualities,
-            ekentaiReadingProgress = mergedEkentaiProgress,
-            manhwaReadingProgress = mergedManhwaProgress
+            ekentaiReadingProgress = mergedEkentaiProgress
         )
     }
 }

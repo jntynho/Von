@@ -951,7 +951,6 @@ fun SettingsSection.title(): String = when (this) {
     SettingsSection.CAPTIONS -> "Captions"
     SettingsSection.CAPTIONS_SUBTITLES -> "JAV & Video Subtitles"
     SettingsSection.CAPTIONS_DESCRIPTIONS -> "Description Translation"
-    SettingsSection.CAPTIONS_MANHWA -> "Manhwa Reader"
     SettingsSection.PRIVACY -> "Privacy"
     SettingsSection.PRIVACY_APP_LOCK -> "App Passcode Lock"
     SettingsSection.PRIVACY_MEDIA_BLUR -> "Media & Cover Blur"

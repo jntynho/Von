@@ -331,7 +331,7 @@ fun EKentaiGalleryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
-                .manhwaElasticOverscroll(
+                .elasticOverscroll(
                     scrollableState = listState,
                     isHorizontal = false,
                     allowStartStretch = true,
@@ -374,7 +374,7 @@ fun EKentaiGalleryScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .manhwaPressSpring(interactionSource = readButtonInteraction, pressedScale = 0.96f)
+                            .pressSpring(interactionSource = readButtonInteraction, pressedScale = 0.96f)
                             .clip(CircleShape)
                             .background(settingsColors.primaryButtonBg)
                             .clickable(
@@ -419,7 +419,7 @@ fun EKentaiGalleryScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .manhwaPressSpring(interactionSource = downloadButtonInteraction, pressedScale = 0.96f)
+                            .pressSpring(interactionSource = downloadButtonInteraction, pressedScale = 0.96f)
                             .clip(CircleShape)
                             .background(settingsColors.buttonContainer)
                             .clickable(
@@ -623,7 +623,7 @@ fun EKentaiGalleryScreen(
                                                 val tagInteraction = remember { MutableInteractionSource() }
                                                 Box(
                                                     modifier = Modifier
-                                                        .manhwaPressSpring(interactionSource = tagInteraction, pressedScale = 0.94f)
+                                                        .pressSpring(interactionSource = tagInteraction, pressedScale = 0.94f)
                                                         .clip(CircleShape)
                                                         .background(settingsColors.buttonContainer)
                                                         .combinedClickable(
@@ -673,7 +673,7 @@ fun EKentaiGalleryScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .manhwaPressSpring(interactionSource = prevInteraction, pressedScale = 0.92f)
+                                            .pressSpring(interactionSource = prevInteraction, pressedScale = 0.92f)
                                             .clip(CircleShape)
                                             .clickable(
                                                 interactionSource = prevInteraction,
@@ -710,7 +710,7 @@ fun EKentaiGalleryScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(48.dp)
-                                            .manhwaPressSpring(interactionSource = nextInteraction, pressedScale = 0.92f)
+                                            .pressSpring(interactionSource = nextInteraction, pressedScale = 0.92f)
                                             .clip(CircleShape)
                                             .clickable(
                                                 interactionSource = nextInteraction,
@@ -1275,7 +1275,7 @@ private fun EKentaiThumbnailTile(
 
     Box(
         modifier = modifier
-            .manhwaPressSpring(interactionSource = interactionSource, pressedScale = 0.95f)
+            .pressSpring(interactionSource = interactionSource, pressedScale = 0.95f)
             .clip(RoundedCornerShape(8.dp))
             .background(colors.buttonContainer)
             .cardEdgeEffect(enabled = edgeEffectEnabled, cornerRadiusDp = 8f)

@@ -98,17 +98,26 @@ object Xxxclub {
     private val NON_ALNUM_REGEX = Regex("[^a-zA-Z0-9]+")
     private val WHITESPACE_REGEX = Regex("\\s+")
     private val SCORELAND_REGEX = Regex("(?i)\\bscore\\s*land\\b")
+    private val EIGHT_K_MILFS_REGEX = Regex("(?i)\\b8k\\s*milfs\\b")
     private val ISO_DATE_PREFIX_REGEX = Regex("^(\\d{4})[-./](\\d{1,2})[-./](\\d{1,2})")
     private val SHORT_DATE_REGEX = Regex("^(\\d{2})\\s+(\\d{2})\\s+(\\d{2})$")
     private val CAT_LINK_ID_REGEX = Regex("/(?:torrents/search|category|browse|cat)/(\\d+)(?:/|\\?|$)")
     private val CAT_1080_REGEX = Regex("(?i)(1080p?\\s*/\\s*full\\s*hd|full\\s*hd\\s*/\\s*1080p?)")
     private const val KEY_SMART_DATE_SEARCH_ENABLED = "smart_month_day_search_enabled"
+    private const val KEY_VR_CATEGORY_SEARCH_ENABLED = "vr_category_search_enabled"
     private val SMART_APOSTROPHE_REGEX = Regex("[\u2018\u2019`´]")
     private val POSSESSIVE_SUFFIX_REGEX = Regex("(?i)'s\\b|(?<=\\p{L})'(?=\\s|$)")
+    private val VR_STUDIO_WORD_REGEX = Regex("(?i)\\bvr\\b")
+    private val VR_TITLE_STOP_WORDS = setOf(
+        "the", "and", "for", "with", "from", "that", "this", "into", "your", "her", "his", "our", "out", "off", "are", "you"
+    )
     private val CAT_2160_REGEX = Regex("(?i)(2160p?\\s*/\\s*uhd\\s*/\\s*4k|2160p?\\s*/\\s*4k|4k\\s*/\\s*uhd|uhd\\s*/\\s*4k)")
 
     private val _smartDateSearchEnabled = kotlinx.coroutines.flow.MutableStateFlow(false)
     val smartDateSearchEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _smartDateSearchEnabled
+
+    private val _vrCategorySearchEnabled = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val vrCategorySearchEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _vrCategorySearchEnabled
 
     @Volatile
     private var smartDatePrefHydrated = false
@@ -211,6 +220,7 @@ object Xxxclub {
             runCatching {
                 val prefs = context.applicationContext.getSharedPreferences(CF_PREFS_NAME, Context.MODE_PRIVATE)
                 _smartDateSearchEnabled.value = prefs.getBoolean(KEY_SMART_DATE_SEARCH_ENABLED, false)
+                _vrCategorySearchEnabled.value = prefs.getBoolean(KEY_VR_CATEGORY_SEARCH_ENABLED, false)
                 smartDatePrefHydrated = true
             }
         }
@@ -225,6 +235,51 @@ object Xxxclub {
                 .putBoolean(KEY_SMART_DATE_SEARCH_ENABLED, enabled)
                 .apply()
         }
+    }
+
+    fun setVrCategorySearchEnabled(context: Context, enabled: Boolean) {
+        _vrCategorySearchEnabled.value = enabled
+        smartDatePrefHydrated = true
+        runCatching {
+            context.applicationContext.getSharedPreferences(CF_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_VR_CATEGORY_SEARCH_ENABLED, enabled)
+                .apply()
+        }
+    }
+
+    /**
+     * Fast, zero-waste VR detection:
+     * 1) Checks studio/parent-studio names first (instant return on match).
+     * 2) Only inspects [tagNames] when no studio name indicates VR.
+     */
+    fun detectVrScene(
+        studioNames: List<String>,
+        tagNames: List<String> = emptyList()
+    ): Boolean {
+        for (raw in studioNames) {
+            val s = raw.trim()
+            if (s.isEmpty()) continue
+            if (VR_STUDIO_WORD_REGEX.containsMatchIn(s) ||
+                s.contains("virtual reality", ignoreCase = true) ||
+                s.endsWith("vr", ignoreCase = true)
+            ) {
+                return true
+            }
+        }
+        for (raw in tagNames) {
+            val t = raw.trim()
+            if (t.isEmpty()) continue
+            val lower = t.lowercase(Locale.US)
+            if (lower == "vr" || lower == "3d vr" || lower == "vr 180" || lower == "vr180" ||
+                lower == "8k vr" || lower == "8kvr" || lower == "vr video" ||
+                lower.contains("virtual reality") ||
+                VR_STUDIO_WORD_REGEX.containsMatchIn(t)
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun getLiveActivity(): Activity? =
@@ -1361,6 +1416,7 @@ object Xxxclub {
 
         val lower = trimmed.lowercase(Locale.US)
         if (lower.contains("scoreland") || lower.contains("score land")) return "PornMegaLoad"
+        if (lower.contains("8kmilfs") || lower.contains("8k milfs")) return "5KPorn"
 
         val compactLower = lower.replace(NON_ALNUM_REGEX, "")
         if (compactLower == "housewife1on1") return "Housewife on1"
@@ -1424,6 +1480,7 @@ object Xxxclub {
 
     private fun replaceScorelandToken(text: String): String =
         SCORELAND_REGEX.replace(text, "PornMegaLoad")
+            .let { EIGHT_K_MILFS_REGEX.replace(it, "5KPorn") }
             .replace(WHITESPACE_REGEX, " ")
             .trim()
 
@@ -1436,13 +1493,11 @@ object Xxxclub {
     ): List<String> {
         val cleanActors = actors.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val rawStudio = studios.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        val effectiveRawStudio = if (rawStudio.isBlank() &&
-            !title.isNullOrBlank() &&
-            SCORELAND_REGEX.containsMatchIn(title)
-        ) {
-            "Scoreland"
-        } else {
-            rawStudio
+        val effectiveRawStudio = when {
+            rawStudio.isNotBlank() -> rawStudio
+            !title.isNullOrBlank() && SCORELAND_REGEX.containsMatchIn(title) -> "Scoreland"
+            !title.isNullOrBlank() && EIGHT_K_MILFS_REGEX.containsMatchIn(title) -> "8K Milfs"
+            else -> rawStudio
         }
         val normStudio = normalizeStudioName(effectiveRawStudio)
         val firstActorRaw = cleanActors.firstOrNull().orEmpty()
@@ -1776,31 +1831,174 @@ object Xxxclub {
         return CAT_2160_REGEX.containsMatchIn(categoryText) to CAT_1080_REGEX.containsMatchIn(categoryText)
     }
 
+    private fun parseVrCandidates(
+        html: String,
+        title: String?,
+        dateTokens: Set<String>,
+        swappedDateTokens: Set<String>,
+        normStudio: String,
+        actors: List<String>
+    ): List<TorrentCandidate> {
+        if (html.isBlank()) return emptyList()
+        val rawSceneTitle = cleanForSmartMatch(title.orEmpty()).lowercase(Locale.US)
+        val rawTitleWords = NON_ALNUM_SPACE_REGEX.replace(rawSceneTitle, " ")
+            .split(WHITESPACE_REGEX)
+            .filter { it.length >= 2 }
+        val leadingWords = rawTitleWords.take(3)
+        val leadingCompact = leadingWords.joinToString("")
+        val distinctiveWords = rawTitleWords
+            .filter { it.length >= 3 && it !in VR_TITLE_STOP_WORDS }
+            .distinct()
+            .ifEmpty { rawTitleWords.distinct() }
+        if (distinctiveWords.isEmpty()) return emptyList()
+
+        val doc = Jsoup.parse(html)
+        val primaryRows = doc.select("ul.tsearch > li")
+        val rows = when {
+            primaryRows.isNotEmpty() -> primaryRows
+            else -> {
+                val secondary = doc.select("table.table tbody tr, div.tsearch-item, div.torrent-item")
+                if (secondary.isNotEmpty()) {
+                    secondary
+                } else {
+                    doc.select("a[href*=\"/torrents/details/\"]")
+                        .mapNotNull { it.closest("li, tr, div") }
+                        .distinct()
+                }
+            }
+        }
+
+        val studioCompact = normStudio.lowercase(Locale.US).replace(NON_ALNUM_REGEX, "")
+        val cleanActors = actors.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val candidates = mutableListOf<TorrentCandidate>()
+
+        for (row in rows) {
+            val titleElem = row.select("a[href^=\"/torrents/details/\"], a[href*=\"/torrents/details/\"]").first()
+                ?: continue
+            val rawTitle = titleElem.text().ifBlank { titleElem.attr("title") }.trim()
+            val href = titleElem.attr("href").trim()
+            if (rawTitle.isBlank() || href.isBlank()) continue
+
+            val cleanedTitle = cleanForSmartMatch(rawTitle).lowercase(Locale.US)
+            if (cleanedTitle.contains("vp9")) continue
+
+            val rowCompact = cleanedTitle.replace(NON_ALNUM_REGEX, "")
+            val rowTokens = NON_ALNUM_SPACE_REGEX.replace(cleanedTitle, " ")
+                .split(WHITESPACE_REGEX)
+                .filter { it.isNotBlank() }
+                .toSet()
+
+            // Fast title filter before touching any secondary DOM selectors
+            val leadingMatched = leadingWords.size >= 2 && (
+                (leadingCompact.length >= 6 && rowCompact.contains(leadingCompact)) ||
+                    leadingWords.all { it in rowTokens }
+                )
+            var matchedDistinctive = 0
+            for (word in distinctiveWords) {
+                if (word in rowTokens || (word.length >= 5 && rowCompact.contains(word))) {
+                    matchedDistinctive++
+                }
+            }
+            val titleMatched = leadingMatched || when {
+                distinctiveWords.size == 1 -> matchedDistinctive == 1
+                distinctiveWords.size == 2 -> matchedDistinctive == 2
+                else -> matchedDistinctive >= 3 || (matchedDistinctive >= 2 && matchedDistinctive * 2 >= distinctiveWords.size)
+            }
+            if (!titleMatched) continue
+
+            val matchedActorCount = countMatchedActors(
+                lowerTitle = cleanedTitle,
+                matchedDateToken = null,
+                actors = cleanActors,
+                smartMatch = true
+            )
+            if (cleanActors.isNotEmpty() && matchedActorCount == 0) continue
+
+            val studioMatched = studioCompact.isNotEmpty() && rowCompact.contains(studioCompact)
+            val dateMatched = (dateTokens.isNotEmpty() && dateTokens.any { cleanedTitle.contains(it) }) ||
+                (swappedDateTokens.isNotEmpty() && swappedDateTokens.any { cleanedTitle.contains(it) })
+            val embeddedMagnet = row.select("a[href^=\"magnet:\"]").first()
+                ?.attr("href")
+                ?.let(::unescapeHtmlEntities)
+                ?.takeIf { MagnetUtils.isValidMagnetUri(it) }
+
+            val score = (matchedDistinctive * 20) +
+                (if (leadingMatched) 30 else 0) +
+                (if (matchedActorCount > 0) 25 + ((matchedActorCount - 1) * 10) else 0) +
+                (if (dateMatched) 20 else 0) +
+                (if (studioMatched) 15 else 0) +
+                (if (embeddedMagnet != null) 15 else 0)
+
+            candidates.add(
+                TorrentCandidate(
+                    title = rawTitle,
+                    detailUrl = resolveXxxclubUrl(href),
+                    embeddedMagnet = embeddedMagnet,
+                    score = score,
+                    is4k = false,
+                    is1080p = false,
+                    isVr = true
+                )
+            )
+        }
+
+        return candidates.sortedByDescending { it.score }
+    }
+
     suspend fun search(
         title: String?,
         actors: List<String>,
         studios: List<String>,
         assignedDateMs: Long?,
-        context: Context? = null
+        context: Context? = null,
+        isVr: Boolean = false
     ): TorrentSearchResult? = withContext(Dispatchers.IO) {
         if (hasJavCode(title)) return@withContext null
         if (context != null) hydrateSmartDateSearch(context)
         val useSmartMode = _smartDateSearchEnabled.value
+        val useVrMode = _vrCategorySearchEnabled.value && isVr
 
         val dateStr = formatSceneDate(assignedDateMs)
-        val dateTokens = buildDateMatchTokens(dateStr, extendedFormats = useSmartMode)
-        val swappedDateTokens = if (useSmartMode) buildSwappedDateMatchTokens(dateStr) else emptySet()
+        val dateTokens = buildDateMatchTokens(dateStr, extendedFormats = useSmartMode || useVrMode)
+        val swappedDateTokens = if (useSmartMode || useVrMode) buildSwappedDateMatchTokens(dateStr) else emptySet()
 
         val rawStudio = studios.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        val effectiveStudio = if (rawStudio.isBlank() &&
-            !title.isNullOrBlank() &&
-            SCORELAND_REGEX.containsMatchIn(title)
-        ) {
-            "Scoreland"
-        } else {
-            rawStudio
+        val effectiveStudio = when {
+            rawStudio.isNotBlank() -> rawStudio
+            !title.isNullOrBlank() && SCORELAND_REGEX.containsMatchIn(title) -> "Scoreland"
+            !title.isNullOrBlank() && EIGHT_K_MILFS_REGEX.containsMatchIn(title) -> "8K Milfs"
+            else -> rawStudio
         }
         val normStudio = normalizeStudioName(effectiveStudio)
+
+        if (useVrMode) {
+            val firstActor = actors.firstOrNull { it.isNotBlank() }
+                ?.let(::cleanForSmartMatch)
+                .orEmpty()
+            if (firstActor.isNotBlank() && !title.isNullOrBlank()) {
+                return@withContext try {
+                    val encoded = encodePathQuery(firstActor)
+                    val vrUrl = "$BASE_URL/torrents/search/$CATEGORY_VR/$encoded/"
+                    val vrHtml = fetchHtml(vrUrl, timeoutMs = 6_000L, context = context)
+                    if (vrHtml.isBlank()) return@withContext null
+                    val vrCandidates = parseVrCandidates(
+                        html = vrHtml,
+                        title = title,
+                        dateTokens = dateTokens,
+                        swappedDateTokens = swappedDateTokens,
+                        normStudio = normStudio,
+                        actors = actors
+                    )
+                    buildResultFromCandidates(vrCandidates, firstActor, context)
+                        ?.takeIf { it.hasResult }
+                        ?.copy(sourceSite = "xxxclub.to (VR Beta)")
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    null
+                }
+            }
+        }
+
         val queries = buildFastQueries(
             title = title,
             actors = actors,

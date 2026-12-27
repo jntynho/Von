@@ -136,7 +136,7 @@ internal fun EKentaiCleanPosterCard(
 
     Column(
         modifier = modifier
-            .manhwaPressSpring(interactionSource = interactionSource, pressedScale = 0.965f)
+            .pressSpring(interactionSource = interactionSource, pressedScale = 0.965f)
             .clip(EKENTAI_POSTER_SHAPE)
             .then(
                 if (onLongClick != null) {
@@ -510,7 +510,7 @@ internal fun EKentaiFailedPlaceholderCard(
 
     Column(
         modifier = modifier
-            .manhwaPressSpring(interactionSource = interactionSource, pressedScale = 0.965f)
+            .pressSpring(interactionSource = interactionSource, pressedScale = 0.965f)
             .clip(EKENTAI_POSTER_SHAPE)
             .clickable(
                 interactionSource = interactionSource,

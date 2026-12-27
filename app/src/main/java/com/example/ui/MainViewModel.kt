@@ -73,7 +73,6 @@ enum class SettingsSection {
     CAPTIONS,
     CAPTIONS_SUBTITLES,
     CAPTIONS_DESCRIPTIONS,
-    CAPTIONS_MANHWA,
     PRIVACY,
     PRIVACY_APP_LOCK,
     PRIVACY_MEDIA_BLUR,
@@ -271,68 +270,6 @@ sealed class ScreenState {
 
     object KanimeHistory : ScreenState() {
         override val canonicalKey: String = "secondary:kanime_history"
-        override val routePolicy: RoutePolicy = RoutePolicy(
-            layer = RouteLayer.SECONDARY,
-            ownerTabId = "kanime",
-            showBottomBar = false
-        )
-    }
-
-    object Manhwa : ScreenState() {
-        override val canonicalKey: String = "secondary:manhwa"
-        override val routePolicy: RoutePolicy = RoutePolicy(
-            layer = RouteLayer.SECONDARY,
-            ownerTabId = "kanime",
-            showBottomBar = false
-        )
-    }
-
-    data class ManhwaCatalog(val order: com.example.network.ManhwaSortOrder) : ScreenState() {
-        override val canonicalKey: String
-            get() = "secondary:manhwa_catalog:${order.name}"
-        override val routePolicy: RoutePolicy = RoutePolicy(
-            layer = RouteLayer.SECONDARY,
-            ownerTabId = "kanime",
-            showBottomBar = false
-        )
-    }
-
-    data class ManhwaSeries(val item: com.example.network.ManhwaMediaItem) : ScreenState() {
-        override val canonicalKey: String
-            get() = "secondary:manhwa_series:${com.example.network.ManhwaReadScraper.normalizeSeriesKey(item)}"
-        override val routePolicy: RoutePolicy = RoutePolicy(
-            layer = RouteLayer.SECONDARY,
-            ownerTabId = "kanime",
-            showBottomBar = false
-        )
-    }
-
-    data class ManhwaReader(
-        val series: com.example.network.ManhwaMediaItem,
-        val chapter: com.example.network.ManhwaChapterItem,
-        val chapters: List<com.example.network.ManhwaChapterItem> = emptyList(),
-        val initialPageIndex: Int = 0
-    ) : ScreenState() {
-        override val canonicalKey: String
-            get() = "secondary:manhwa_reader:${com.example.network.ManhwaReadScraper.normalizeSeriesKey(series)}:${chapter.chapterUrl.trim().trimEnd('/').hashCode()}"
-        override val routePolicy: RoutePolicy = RoutePolicy(
-            layer = RouteLayer.SECONDARY,
-            ownerTabId = "kanime",
-            showBottomBar = false
-        )
-    }
-
-    object ManhwaSaved : ScreenState() {
-        override val canonicalKey: String = "secondary:manhwa_saved"
-        override val routePolicy: RoutePolicy = RoutePolicy(
-            layer = RouteLayer.SECONDARY,
-            ownerTabId = "kanime",
-            showBottomBar = false
-        )
-    }
-
-    object ManhwaDownloads : ScreenState() {
-        override val canonicalKey: String = "secondary:manhwa_downloads"
         override val routePolicy: RoutePolicy = RoutePolicy(
             layer = RouteLayer.SECONDARY,
             ownerTabId = "kanime",
@@ -837,51 +774,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _kanimeHistoryItems = MutableStateFlow<List<KanimeHistoryItem>>(emptyList())
     val kanimeHistoryItems: StateFlow<List<KanimeHistoryItem>> = _kanimeHistoryItems.asStateFlow()
 
-    // Saved Manhwa Titles (persisted locally + cloud-synced to Supabase)
-    private val _savedManhwaItems = MutableStateFlow<List<ManhwaSavedItem>>(emptyList())
-    val savedManhwaItems: StateFlow<List<ManhwaSavedItem>> = _savedManhwaItems.asStateFlow()
-
-    private val _savedManhwaKeys = MutableStateFlow<Set<String>>(emptySet())
-    val savedManhwaKeys: StateFlow<Set<String>> = _savedManhwaKeys.asStateFlow()
-
     private val _savedEKentaiKeys = MutableStateFlow<Set<String>>(emptySet())
     val savedEKentaiKeys: StateFlow<Set<String>> = _savedEKentaiKeys.asStateFlow()
 
     private val _ekentaiReadingProgress = MutableStateFlow<Map<String, Int>>(emptyMap())
     val ekentaiReadingProgress: StateFlow<Map<String, Int>> = _ekentaiReadingProgress.asStateFlow()
-
-    data class ManhwaReadingProgress(
-        val chapterUrl: String,
-        val chapterTitle: String = "",
-        val pageIndex: Int = 0,
-        val pageScrollOffset: Int = 0,
-        val updatedAtMs: Long = System.currentTimeMillis()
-    )
-
-    private val _manhwaReadingProgress = MutableStateFlow<Map<String, ManhwaReadingProgress>>(emptyMap())
-    val manhwaReadingProgress: StateFlow<Map<String, ManhwaReadingProgress>> = _manhwaReadingProgress.asStateFlow()
-    private var manhwaProgressSaveJob: Job? = null
-
-    private val manhwaSeriesDetailsCacheLock = Any()
-    private val manhwaSeriesDetailsCache = object : LinkedHashMap<String, com.example.network.ManhwaSeriesDetails>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, com.example.network.ManhwaSeriesDetails>?): Boolean {
-            return size > 40
-        }
-    }
-
-    fun getCachedManhwaSeriesDetails(seriesKey: String): com.example.network.ManhwaSeriesDetails? {
-        if (seriesKey.isBlank()) return null
-        synchronized(manhwaSeriesDetailsCacheLock) {
-            return manhwaSeriesDetailsCache[seriesKey]
-        }
-    }
-
-    fun cacheManhwaSeriesDetails(seriesKey: String, details: com.example.network.ManhwaSeriesDetails) {
-        if (seriesKey.isBlank()) return
-        synchronized(manhwaSeriesDetailsCacheLock) {
-            manhwaSeriesDetailsCache[seriesKey] = details
-        }
-    }
 
     // Saved Catalog Scenes (for Saved.kt screen)
     private val _savedCatalogScenes = MutableStateFlow<List<StashScene>>(emptyList())
@@ -923,7 +820,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val pawchivePostsHydratedSignal = CompletableDeferred<Unit>()
     private val kanimeSavedHydratedSignal = CompletableDeferred<Unit>()
     private val kanimeHistoryHydratedSignal = CompletableDeferred<Unit>()
-    private val manhwaSavedHydratedSignal = CompletableDeferred<Unit>()
     private val eKentaiSavedHydratedSignal = CompletableDeferred<Unit>()
     private val bookmarksHydratedSignal = CompletableDeferred<Unit>()
     private val uiPrefsHydratedSignal = CompletableDeferred<Unit>()
@@ -948,8 +844,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val kanimeSavedDiskLock = Any()
     private val kanimeHistoryLock = Any()
     private val kanimeHistoryDiskLock = Any()
-    private val manhwaSavedLock = Any()
-    private val manhwaSavedDiskLock = Any()
     private val eKentaiSavedLock = Any()
     private val eKentaiSavedDiskLock = Any()
     private val historyStateLock = Any()
@@ -970,7 +864,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val preHydrationRemovedPawchivePostKeys = Collections.synchronizedSet(HashSet<String>())
     private val preHydrationRemovedKanimeSavedKeys = Collections.synchronizedSet(HashSet<String>())
     private val preHydrationRemovedKanimeHistoryIds = Collections.synchronizedSet(HashSet<String>())
-    private val preHydrationRemovedManhwaSavedKeys = Collections.synchronizedSet(HashSet<String>())
     private val preHydrationRemovedEKentaiSavedKeys = Collections.synchronizedSet(HashSet<String>())
     private val attemptedSavedStashHydrationIds = Collections.synchronizedSet(HashSet<String>())
 
@@ -1533,7 +1426,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (hasPrewarmedStashConnections.compareAndSet(false, true)) {
                         com.example.network.StashDbApiService.prewarmConnections()
                     }
-                    com.example.network.Vipercrape.prewarmConnection()
+                    com.example.ui.components.SceneDetailsCardStylePreferences.hydrate(app)
+                    if (com.example.ui.components.SceneDetailsCardStylePreferences.viperGirlsEnabled.value) {
+                        com.example.network.Vipercrape.prewarmConnection()
+                    }
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                 }
@@ -3482,16 +3378,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         kanimeCatalogJobs.clear()
         kanimeCatalogLoadMoreJobs.values.forEach { it.cancel() }
         kanimeCatalogLoadMoreJobs.clear()
-        manhwaJob?.cancel()
-        manhwaJob = null
-        manhwaLoadMoreJob?.cancel()
-        manhwaLoadMoreJob = null
-        manhwaProgressSaveJob?.cancel()
-        manhwaProgressSaveJob = null
-        manhwaCatalogJobs.values.forEach { it.cancel() }
-        manhwaCatalogJobs.clear()
-        manhwaCatalogLoadMoreJobs.values.forEach { it.cancel() }
-        manhwaCatalogLoadMoreJobs.clear()
         ekentaiJob?.cancel()
         ekentaiJob = null
         ekentaiLoadMoreJob?.cancel()
@@ -4076,7 +3962,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val savedSortOption = MutableStateFlow(com.example.ui.screens.SavedSortOption.RECENTLY_ADDED)
     val pawchiveSavedSortOption = MutableStateFlow(com.example.ui.screens.SavedSortOption.RECENTLY_ADDED)
     val kanimeSavedSortOption = MutableStateFlow(com.example.ui.screens.KanimeSavedSortOption.RECENTLY_SAVED)
-    val manhwaSavedSortOption = MutableStateFlow(com.example.ui.screens.ManhwaSavedSortOption.RECENTLY_SAVED)
     val ekentaiSavedSortOption = MutableStateFlow(com.example.ui.screens.EKentaiSavedSortOption.FAVORITED_TIME)
     val bookmarkedIds = MutableStateFlow<Set<String>>(emptySet())
 
@@ -4393,10 +4278,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { com.example.ui.screens.KanimeSavedSortOption.valueOf(raw) }
                     .getOrNull()?.let { kanimeSavedSortOption.value = it }
             }
-            prefs.getString("manhwa_saved_sort_option", null)?.let { raw ->
-                runCatching { com.example.ui.screens.ManhwaSavedSortOption.valueOf(raw) }
-                    .getOrNull()?.let { manhwaSavedSortOption.value = it }
-            }
             prefs.getString("per_entity_scene_sorts_json", null)?.takeIf { it.isNotBlank() }?.let { jsonStr ->
                 val obj = JSONObject(jsonStr)
                 val keys = obj.keys()
@@ -4534,7 +4415,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             savedCreatorsSortOption = savedSortOption.value.name,
             pawchiveSavedSortOption = pawchiveSavedSortOption.value.name,
             kanimeSavedSortOption = kanimeSavedSortOption.value.name,
-            manhwaSavedSortOption = manhwaSavedSortOption.value.name,
             ekentaiSavedSortOption = ekentaiSavedSortOption.value.name,
             onlyhavenPostGridColumns = _onlyhavenPostGridColumns.value.coerceIn(2, 4),
             pawchivePostGridColumns = _pawchivePostGridColumns.value.coerceIn(2, 4),
@@ -4546,18 +4426,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             perXhamsterProfileQualityFilters = perXhQualityStrings,
             ekentaiReadingProgress = _ekentaiReadingProgress.value.entries
                 .take(250)
-                .associate { it.key to it.value.coerceAtLeast(0) },
-            manhwaReadingProgress = _manhwaReadingProgress.value.entries
-                .take(250)
-                .associate { (k, v) ->
-                    k to com.example.util.ManhwaProgressSnapshot(
-                        chapterUrl = v.chapterUrl,
-                        chapterTitle = v.chapterTitle,
-                        pageIndex = v.pageIndex.coerceAtLeast(0),
-                        pageScrollOffset = v.pageScrollOffset.coerceAtLeast(0),
-                        updatedAtMs = v.updatedAtMs
-                    )
-                }
+                .associate { it.key to it.value.coerceAtLeast(0) }
         )
     }
 
@@ -4634,7 +4503,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .putString("saved_sort_option", snap.savedCreatorsSortOption)
                 .putString("pawchive_saved_sort_option", snap.pawchiveSavedSortOption)
                 .putString("kanime_saved_sort_option", snap.kanimeSavedSortOption)
-                .putString("manhwa_saved_sort_option", snap.manhwaSavedSortOption)
                 .putString("per_entity_scene_sorts_json", perEntityJson.toString())
                 .putString("per_pornhub_profile_sorts_json", phProfileSortsJson.toString())
                 .putString("custom_pornhub_catalogues_json", phCataloguesArr.toString())
@@ -4680,8 +4548,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .getOrNull()?.let { pawchiveSavedSortOption.value = it }
         runCatching { com.example.ui.screens.KanimeSavedSortOption.valueOf(uiPrefs.kanimeSavedSortOption) }
             .getOrNull()?.let { kanimeSavedSortOption.value = it }
-        runCatching { com.example.ui.screens.ManhwaSavedSortOption.valueOf(uiPrefs.manhwaSavedSortOption) }
-            .getOrNull()?.let { manhwaSavedSortOption.value = it }
         runCatching { com.example.ui.screens.EKentaiSavedSortOption.valueOf(uiPrefs.ekentaiSavedSortOption) }
             .getOrNull()?.let { restoredSort ->
                 ekentaiSavedSortOption.value = restoredSort
@@ -4732,49 +4598,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        val nextManhwaProgress = if (replaceAll) {
-            LinkedHashMap<String, ManhwaReadingProgress>()
-        } else {
-            LinkedHashMap(_manhwaReadingProgress.value)
-        }
-        uiPrefs.manhwaReadingProgress.forEach { (k, v) ->
-            if (k.isNotBlank() && v.chapterUrl.isNotBlank()) {
-                val incoming = ManhwaReadingProgress(
-                    chapterUrl = v.chapterUrl.trim(),
-                    chapterTitle = v.chapterTitle.trim(),
-                    pageIndex = v.pageIndex.coerceAtLeast(0),
-                    pageScrollOffset = v.pageScrollOffset.coerceAtLeast(0),
-                    updatedAtMs = v.updatedAtMs
-                )
-                val existing = nextManhwaProgress[k]
-                nextManhwaProgress[k] = if (replaceAll || existing == null) {
-                    incoming
-                } else {
-                    when {
-                        incoming.updatedAtMs > existing.updatedAtMs -> incoming
-                        incoming.updatedAtMs < existing.updatedAtMs -> existing
-                        incoming.pageIndex > existing.pageIndex -> incoming
-                        incoming.pageIndex < existing.pageIndex -> existing
-                        incoming.pageScrollOffset >= existing.pageScrollOffset -> incoming
-                        else -> existing
-                    }
-                }
-            }
-        }
-        while (nextManhwaProgress.size > 250) {
-            val oldestKey = nextManhwaProgress.keys.firstOrNull() ?: break
-            nextManhwaProgress.remove(oldestKey)
-        }
-        if (replaceAll || uiPrefs.manhwaReadingProgress.isNotEmpty()) {
-            _manhwaReadingProgress.value = nextManhwaProgress
-            if (commitSynchronously) {
-                persistManhwaReadingProgressSnapshot(nextManhwaProgress)
-            } else {
-                viewModelScope.launch(Dispatchers.IO) {
-                    persistManhwaReadingProgressSnapshot(nextManhwaProgress)
-                }
-            }
-        }
         if (replaceAll) {
             perEntitySceneSortModes.clear()
         }
@@ -6010,7 +5833,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             pawchiveCreatorsHydratedSignal.await()
             pawchivePostsHydratedSignal.await()
             kanimeSavedHydratedSignal.await()
-            manhwaSavedHydratedSignal.await()
             bookmarksHydratedSignal.await()
             uiPrefsHydratedSignal.await()
             true
@@ -6206,7 +6028,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val savedPawchiveCreators = _savedPawchiveCreators.value
         val savedPawchivePosts = _savedPawchivePosts.value
         val savedKanimeItems = _savedKanimeItems.value
-        val savedManhwaItems = _savedManhwaItems.value
         val currentSett = repository.settings.first() ?: settings.value
         com.example.util.DecodedBackupData(
             links = links,
@@ -6220,7 +6041,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             savedPawchiveCreators = savedPawchiveCreators,
             savedPawchivePosts = savedPawchivePosts,
             savedKanimeItems = savedKanimeItems,
-            savedManhwaItems = savedManhwaItems,
             settings = currentSett,
             uiPrefs = captureCurrentUiPreferences(),
             historyClearedAtMs = histClearedAt,
@@ -6245,8 +6065,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             savedPawchivePosts = _savedPawchivePosts.value,
             savedKanimeItems = _savedKanimeItems.value,
             customPornhubCataloguesCount = _customPornhubCatalogues.value.size,
-            customXhamsterCataloguesCount = _customXhamsterCatalogues.value.size,
-            savedManhwaItems = _savedManhwaItems.value
+            customXhamsterCataloguesCount = _customXhamsterCatalogues.value.size
         )
     }
 
@@ -6429,18 +6248,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }.toSet()
                 }
                 persistKanimeSavedItemsSync(distinctKanime)
-            }
-            if (merged.savedManhwaItems.isNotEmpty() || replaceAll) {
-                val distinctManhwa = merged.savedManhwaItems
-                    .distinctBy { com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl) }
-                preHydrationRemovedManhwaSavedKeys.clear()
-                synchronized(manhwaSavedLock) {
-                    _savedManhwaItems.value = distinctManhwa
-                    _savedManhwaKeys.value = distinctManhwa.map {
-                        com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl)
-                    }.toSet()
-                }
-                persistManhwaSavedItemsSync(distinctManhwa)
             }
             merged.uiPrefs?.let { restoredUi ->
                 applyRestoredUiPreferences(restoredUi, replaceAll = replaceAll, commitSynchronously = true)
@@ -7098,7 +6905,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             savedPawchivePosts = cleanData.savedPawchivePosts,
             savedKanimeItems = cleanData.savedKanimeItems,
             uiPrefs = cleanData.uiPrefs,
-            savedManhwaItems = cleanData.savedManhwaItems,
             historyClearedAtMs = cleanData.historyClearedAtMs,
             historyDeletedIds = cleanData.historyDeletedIds
         )
@@ -8900,7 +8706,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             savedPawchivePosts = cleanData.savedPawchivePosts,
             savedKanimeItems = cleanData.savedKanimeItems,
             uiPrefs = cleanData.uiPrefs,
-            savedManhwaItems = cleanData.savedManhwaItems,
             historyClearedAtMs = cleanData.historyClearedAtMs,
             historyDeletedIds = cleanData.historyDeletedIds
         ).gzipBytes
@@ -9114,7 +8919,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         selectedStudios: List<StudioEntity>,
         assignedDate: Long?,
         urlHD: String = "",
-        url4K: String = ""
+        url4K: String = "",
+        isVr: Boolean = false
     ): com.example.network.torrent.TorrentSearchResult? {
         val cleanTitle = com.example.network.torrent.Xxxclub.cleanTitle(title)
         val javMatch = com.example.network.torrent.Xxxclub.extractJavCode(title)
@@ -9152,7 +8958,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             actors = actorNames,
             studios = studioNames,
             assignedDateMs = assignedDate,
-            context = getApplication()
+            context = getApplication(),
+            isVr = isVr
         )
         return if (fastRes != null && fastRes.hasResult) fastRes else null
     }
@@ -11536,956 +11343,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (removed) {
             persistKanimeSavedItems()
-            scheduleAutoCloudSync()
-        }
-    }
-
-    // =========================================================================
-    // MANHWA (MANHWAREAD) CLIENT, SAVED (CLOUD-SYNCED) & CHAPTER DOWNLOADS
-    // =========================================================================
-    data class ManhwaCatalogFeedState(
-        val items: List<com.example.network.ManhwaMediaItem> = emptyList(),
-        val isLoading: Boolean = false,
-        val isLoadingMore: Boolean = false,
-        val error: String? = null,
-        val loadMoreError: String? = null,
-        val currentPage: Int = 1,
-        val totalPages: Int? = null,
-        val nextPageUrl: String? = null,
-        val canLoadMore: Boolean = true
-    )
-
-    private val _manhwaCatalogStates = MutableStateFlow<Map<com.example.network.ManhwaSortOrder, ManhwaCatalogFeedState>>(emptyMap())
-    val manhwaCatalogStates: StateFlow<Map<com.example.network.ManhwaSortOrder, ManhwaCatalogFeedState>> = _manhwaCatalogStates.asStateFlow()
-
-    private val _manhwaFeed = MutableStateFlow<List<com.example.network.ManhwaMediaItem>>(emptyList())
-    val manhwaFeed: StateFlow<List<com.example.network.ManhwaMediaItem>> = _manhwaFeed.asStateFlow()
-
-    private val _manhwaSearchQuery = MutableStateFlow("")
-    val manhwaSearchQuery: StateFlow<String> = _manhwaSearchQuery.asStateFlow()
-
-    private val _manhwaSelectedSortOrder = MutableStateFlow(com.example.network.ManhwaSortOrder.LATEST_RELEASE)
-    val manhwaSelectedSortOrder: StateFlow<com.example.network.ManhwaSortOrder> = _manhwaSelectedSortOrder.asStateFlow()
-
-    private val _manhwaSelectedStatus = MutableStateFlow(com.example.network.ManhwaStatusFilter.ALL)
-    val manhwaSelectedStatus: StateFlow<com.example.network.ManhwaStatusFilter> = _manhwaSelectedStatus.asStateFlow()
-
-    private val _manhwaSelectedGenreIds = MutableStateFlow<Set<String>>(emptySet())
-    val manhwaSelectedGenreIds: StateFlow<Set<String>> = _manhwaSelectedGenreIds.asStateFlow()
-
-    private val _isManhwaLoading = MutableStateFlow(false)
-    val isManhwaLoading: StateFlow<Boolean> = _isManhwaLoading.asStateFlow()
-
-    private val _isManhwaLoadingMore = MutableStateFlow(false)
-    val isManhwaLoadingMore: StateFlow<Boolean> = _isManhwaLoadingMore.asStateFlow()
-
-    private val _manhwaError = MutableStateFlow<String?>(null)
-    val manhwaError: StateFlow<String?> = _manhwaError.asStateFlow()
-
-    private val _manhwaLoadMoreError = MutableStateFlow<String?>(null)
-    val manhwaLoadMoreError: StateFlow<String?> = _manhwaLoadMoreError.asStateFlow()
-
-    private val _manhwaCurrentPage = MutableStateFlow(1)
-    val manhwaCurrentPage: StateFlow<Int> = _manhwaCurrentPage.asStateFlow()
-
-    private val _manhwaTotalPages = MutableStateFlow<Int?>(null)
-    val manhwaTotalPages: StateFlow<Int?> = _manhwaTotalPages.asStateFlow()
-
-    private val _manhwaNextPageUrl = MutableStateFlow<String?>(null)
-
-    private val _manhwaCanLoadMore = MutableStateFlow(true)
-    val manhwaCanLoadMore: StateFlow<Boolean> = _manhwaCanLoadMore.asStateFlow()
-
-    private val manhwaCatalogJobs = ConcurrentHashMap<com.example.network.ManhwaSortOrder, Job>()
-    private val manhwaCatalogLoadMoreJobs = ConcurrentHashMap<com.example.network.ManhwaSortOrder, Job>()
-    private val manhwaCatalogGenerations = ConcurrentHashMap<com.example.network.ManhwaSortOrder, java.util.concurrent.atomic.AtomicInteger>()
-    private val manhwaFeedGeneration = java.util.concurrent.atomic.AtomicInteger(0)
-    private var manhwaJob: Job? = null
-    private var manhwaLoadMoreJob: Job? = null
-
-    private fun manhwaCatalogGeneration(order: com.example.network.ManhwaSortOrder): java.util.concurrent.atomic.AtomicInteger =
-        manhwaCatalogGenerations.computeIfAbsent(order) { java.util.concurrent.atomic.AtomicInteger(0) }
-
-    val manhwaDownloads: StateFlow<List<com.example.downloads.ManhwaChapterDownload>> =
-        com.example.downloads.ManhwaDownloadManager.downloads
-    val manhwaActiveDownloadCount: StateFlow<Int> =
-        com.example.downloads.ManhwaDownloadManager.activeCount
-
-    private fun normalizeManhwaDedupeKey(item: com.example.network.ManhwaMediaItem): String {
-        return com.example.network.ManhwaReadScraper.normalizeSeriesKey(item)
-    }
-
-    private fun updateManhwaCatalogState(
-        order: com.example.network.ManhwaSortOrder,
-        transform: (ManhwaCatalogFeedState) -> ManhwaCatalogFeedState
-    ) {
-        _manhwaCatalogStates.update { currentMap ->
-            val current = currentMap[order] ?: ManhwaCatalogFeedState()
-            currentMap + (order to transform(current))
-        }
-    }
-
-    fun loadManhwaClientHome(forceRefresh: Boolean = false) {
-        hasRequestedManhwaCatalogs.set(true)
-        loadManhwaBrowseFeed(forceRefresh = forceRefresh)
-        // Spotlight shelf for Daily Top on https://manhwaread.com/
-        loadManhwaCatalog(
-            order = com.example.network.ManhwaSortOrder.DAILY_TOP,
-            forceRefresh = forceRefresh
-        )
-    }
-
-    fun loadManhwaCatalog(
-        order: com.example.network.ManhwaSortOrder,
-        forceRefresh: Boolean = false
-    ) {
-        hasRequestedManhwaCatalogs.set(true)
-        val current = _manhwaCatalogStates.value[order] ?: ManhwaCatalogFeedState()
-        if (!forceRefresh && (current.items.isNotEmpty() || current.isLoading)) return
-
-        manhwaCatalogJobs[order]?.cancel()
-        manhwaCatalogLoadMoreJobs[order]?.cancel()
-        val generation = manhwaCatalogGeneration(order).incrementAndGet()
-        updateManhwaCatalogState(order) {
-            it.copy(
-                isLoading = true,
-                isLoadingMore = false,
-                error = null,
-                loadMoreError = null,
-                currentPage = 1,
-                totalPages = null,
-                nextPageUrl = null,
-                canLoadMore = true
-            )
-        }
-
-        manhwaCatalogJobs[order] = viewModelScope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
-            val currentJob = coroutineContext[Job]
-            try {
-                val pageResult = com.example.network.ManhwaReadScraper.getFeedPage(
-                    page = 1,
-                    query = "",
-                    order = order,
-                    status = com.example.network.ManhwaStatusFilter.ALL,
-                    genreIds = emptySet(),
-                    forceRefresh = forceRefresh,
-                    context = getApplication()
-                )
-                if (generation != manhwaCatalogGeneration(order).get()) return@launch
-                val seenKeys = mutableSetOf<String>()
-                val deduped = pageResult.items.filter { item ->
-                    seenKeys.add(normalizeManhwaDedupeKey(item))
-                }
-                val emptyErrorMsg = if (deduped.isEmpty()) {
-                    if (!isDeviceNetworkOnline()) "No internet connection" else "No manhwa available"
-                } else {
-                    null
-                }
-                val resolvedCanLoadMore = pageResult.hasNextPage && deduped.isNotEmpty()
-                updateManhwaCatalogState(order) {
-                    it.copy(
-                        items = deduped,
-                        isLoading = false,
-                        error = emptyErrorMsg,
-                        loadMoreError = null,
-                        currentPage = 1,
-                        totalPages = pageResult.totalPages,
-                        nextPageUrl = pageResult.nextPageUrl,
-                        canLoadMore = resolvedCanLoadMore
-                    )
-                }
-                // Sync browse feed if user is currently viewing this unfiltered catalog
-                if (_manhwaSelectedSortOrder.value == order &&
-                    _manhwaSearchQuery.value.isBlank() &&
-                    _manhwaSelectedStatus.value == com.example.network.ManhwaStatusFilter.ALL &&
-                    _manhwaSelectedGenreIds.value.isEmpty() &&
-                    deduped.isNotEmpty() &&
-                    _manhwaFeed.value.size <= deduped.size
-                ) {
-                    _manhwaFeed.value = deduped
-                    _manhwaCurrentPage.value = 1
-                    _manhwaTotalPages.value = pageResult.totalPages
-                    _manhwaNextPageUrl.value = pageResult.nextPageUrl
-                    _manhwaCanLoadMore.value = resolvedCanLoadMore
-                    _manhwaError.value = null
-                    _manhwaLoadMoreError.value = null
-                    _isManhwaLoading.value = false
-                }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                if (generation != manhwaCatalogGeneration(order).get()) return@launch
-                val errMsg = if (!isDeviceNetworkOnline()) {
-                    "No internet connection"
-                } else {
-                    e.message ?: "Failed to load ${order.displayName}"
-                }
-                updateManhwaCatalogState(order) {
-                    it.copy(
-                        isLoading = false,
-                        error = errMsg
-                    )
-                }
-            } finally {
-                if (currentJob != null && manhwaCatalogJobs[order] === currentJob) {
-                    manhwaCatalogJobs.remove(order)
-                }
-            }
-        }.also { it.start() }
-    }
-
-    fun retryLoadMoreManhwaCatalog(order: com.example.network.ManhwaSortOrder) {
-        loadMoreManhwaCatalog(order = order, isRetry = true)
-    }
-
-    fun loadMoreManhwaCatalog(
-        order: com.example.network.ManhwaSortOrder,
-        isRetry: Boolean = false
-    ) {
-        val current = _manhwaCatalogStates.value[order] ?: return
-        if (current.isLoading || current.isLoadingMore || !current.canLoadMore) return
-        if (!isRetry && current.loadMoreError != null) return
-
-        manhwaCatalogLoadMoreJobs[order]?.cancel()
-        val generation = manhwaCatalogGeneration(order).get()
-        updateManhwaCatalogState(order) { it.copy(isLoadingMore = true, loadMoreError = null) }
-
-        manhwaCatalogLoadMoreJobs[order] = viewModelScope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.LAZY) {
-            val currentJob = coroutineContext[Job]
-            try {
-                var candidatePage = current.currentPage + 1
-                var candidateNextUrl = current.nextPageUrl
-                var attempts = 0
-                val maxAttempts = 3
-
-                while (attempts < maxAttempts) {
-                    attempts++
-                    val pageResult = com.example.network.ManhwaReadScraper.getFeedPage(
-                        page = candidatePage,
-                        query = "",
-                        order = order,
-                        status = com.example.network.ManhwaStatusFilter.ALL,
-                        genreIds = emptySet(),
-                        forceRefresh = isRetry && attempts == 1,
-                        context = getApplication(),
-                        nextPageUrlOverride = candidateNextUrl
-                    )
-                    if (generation != manhwaCatalogGeneration(order).get()) return@launch
-                    if (pageResult.items.isEmpty()) {
-                        updateManhwaCatalogState(order) {
-                            it.copy(
-                                canLoadMore = false,
-                                isLoadingMore = false,
-                                nextPageUrl = null,
-                                loadMoreError = null
-                            )
-                        }
-                        return@launch
-                    }
-
-                    val latestItems = _manhwaCatalogStates.value[order]?.items.orEmpty()
-                    val existingKeys = latestItems.map { normalizeManhwaDedupeKey(it) }.toMutableSet()
-                    val filtered = pageResult.items.filter { item ->
-                        existingKeys.add(normalizeManhwaDedupeKey(item))
-                    }
-
-                    if (filtered.isNotEmpty()) {
-                        var syncedItems: List<com.example.network.ManhwaMediaItem> = emptyList()
-                        var syncedTotalPages: Int? = pageResult.totalPages
-                        var syncedNextUrl: String? = pageResult.nextPageUrl
-                        var syncedCanLoadMore = pageResult.hasNextPage
-                        updateManhwaCatalogState(order) { state ->
-                            val keys = state.items.map { normalizeManhwaDedupeKey(it) }.toMutableSet()
-                            val uniqueToAppend = pageResult.items.filter { item ->
-                                keys.add(normalizeManhwaDedupeKey(item))
-                            }
-                            syncedItems = state.items + uniqueToAppend
-                            syncedTotalPages = pageResult.totalPages ?: state.totalPages
-                            syncedNextUrl = pageResult.nextPageUrl
-                            syncedCanLoadMore = pageResult.hasNextPage
-                            state.copy(
-                                items = syncedItems,
-                                currentPage = candidatePage,
-                                totalPages = syncedTotalPages,
-                                nextPageUrl = syncedNextUrl,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                                canLoadMore = syncedCanLoadMore
-                            )
-                        }
-                        if (_manhwaSelectedSortOrder.value == order &&
-                            _manhwaSearchQuery.value.isBlank() &&
-                            _manhwaSelectedStatus.value == com.example.network.ManhwaStatusFilter.ALL &&
-                            _manhwaSelectedGenreIds.value.isEmpty() &&
-                            syncedItems.isNotEmpty()
-                        ) {
-                            _manhwaFeed.value = syncedItems
-                            _manhwaCurrentPage.value = candidatePage
-                            _manhwaTotalPages.value = syncedTotalPages
-                            _manhwaNextPageUrl.value = syncedNextUrl
-                            _manhwaCanLoadMore.value = syncedCanLoadMore
-                            _manhwaLoadMoreError.value = null
-                        }
-                        return@launch
-                    } else if (!pageResult.hasNextPage) {
-                        updateManhwaCatalogState(order) {
-                            it.copy(
-                                currentPage = candidatePage,
-                                totalPages = pageResult.totalPages ?: it.totalPages,
-                                nextPageUrl = null,
-                                canLoadMore = false,
-                                isLoadingMore = false,
-                                loadMoreError = null
-                            )
-                        }
-                        return@launch
-                    } else {
-                        candidateNextUrl = pageResult.nextPageUrl
-                        updateManhwaCatalogState(order) {
-                            it.copy(
-                                currentPage = candidatePage,
-                                nextPageUrl = candidateNextUrl
-                            )
-                        }
-                        candidatePage++
-                    }
-                }
-                if (generation == manhwaCatalogGeneration(order).get()) {
-                    updateManhwaCatalogState(order) {
-                        it.copy(isLoadingMore = false, canLoadMore = false, nextPageUrl = null)
-                    }
-                }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                android.util.Log.e("MainViewModel", "Failed to load more Manhwa (${order.displayName}): ${e.message}", e)
-                if (generation == manhwaCatalogGeneration(order).get()) {
-                    val errMsg = if (!isDeviceNetworkOnline()) {
-                        "No internet connection"
-                    } else {
-                        e.message ?: "Failed to load next page"
-                    }
-                    updateManhwaCatalogState(order) {
-                        it.copy(isLoadingMore = false, loadMoreError = errMsg)
-                    }
-                }
-            } finally {
-                if (currentJob != null && manhwaCatalogLoadMoreJobs[order] === currentJob) {
-                    manhwaCatalogLoadMoreJobs.remove(order)
-                }
-            }
-        }.also { it.start() }
-    }
-
-    fun openManhwaCatalog(order: com.example.network.ManhwaSortOrder) {
-        loadManhwaCatalog(order = order, forceRefresh = false)
-        navigateTo(ScreenState.ManhwaCatalog(order))
-    }
-
-    fun selectManhwaSortOrder(order: com.example.network.ManhwaSortOrder) {
-        if (_manhwaSelectedSortOrder.value == order && _manhwaFeed.value.isNotEmpty()) return
-        _manhwaSelectedSortOrder.value = order
-        loadManhwaBrowseFeed(forceRefresh = false, clearFeedBeforeLoad = true)
-    }
-
-    fun setManhwaBrowseFilters(
-        order: com.example.network.ManhwaSortOrder = _manhwaSelectedSortOrder.value,
-        status: com.example.network.ManhwaStatusFilter = _manhwaSelectedStatus.value,
-        genreIds: Set<String> = _manhwaSelectedGenreIds.value
-    ) {
-        val cleanGenres = genreIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        val changed = _manhwaSelectedSortOrder.value != order ||
-            _manhwaSelectedStatus.value != status ||
-            _manhwaSelectedGenreIds.value != cleanGenres
-        _manhwaSelectedSortOrder.value = order
-        _manhwaSelectedStatus.value = status
-        _manhwaSelectedGenreIds.value = cleanGenres
-        if (changed || _manhwaFeed.value.isEmpty()) {
-            loadManhwaBrowseFeed(forceRefresh = true, clearFeedBeforeLoad = true)
-        }
-    }
-
-    fun resetManhwaFilters() {
-        val hadFilters = _manhwaSelectedStatus.value != com.example.network.ManhwaStatusFilter.ALL ||
-            _manhwaSelectedGenreIds.value.isNotEmpty() ||
-            _manhwaSelectedSortOrder.value != com.example.network.ManhwaSortOrder.LATEST_RELEASE
-        _manhwaSelectedSortOrder.value = com.example.network.ManhwaSortOrder.LATEST_RELEASE
-        _manhwaSelectedStatus.value = com.example.network.ManhwaStatusFilter.ALL
-        _manhwaSelectedGenreIds.value = emptySet()
-        if (hadFilters || _manhwaFeed.value.isEmpty()) {
-            loadManhwaBrowseFeed(forceRefresh = false, clearFeedBeforeLoad = true)
-        }
-    }
-
-    fun setManhwaSearchQuery(query: String) {
-        val clean = query.trim()
-        if (_manhwaSearchQuery.value == clean) return
-        _manhwaSearchQuery.value = clean
-        loadManhwaBrowseFeed(forceRefresh = true, clearFeedBeforeLoad = true)
-    }
-
-    fun loadManhwaBrowseFeed(
-        forceRefresh: Boolean = false,
-        clearFeedBeforeLoad: Boolean = false
-    ) {
-        hasRequestedManhwaCatalogs.set(true)
-        if (!forceRefresh && !clearFeedBeforeLoad && _manhwaFeed.value.isNotEmpty()) return
-
-        val query = _manhwaSearchQuery.value
-        val order = _manhwaSelectedSortOrder.value
-        val status = _manhwaSelectedStatus.value
-        val genreIds = _manhwaSelectedGenreIds.value
-        val isDefaultUnfilteredCatalog = query.isBlank() &&
-            status == com.example.network.ManhwaStatusFilter.ALL &&
-            genreIds.isEmpty()
-
-        manhwaJob?.cancel()
-        manhwaLoadMoreJob?.cancel()
-        val generation = manhwaFeedGeneration.incrementAndGet()
-
-        // Reuse already-loaded catalog cache immediately when switching back to an unfiltered catalog
-        if (!forceRefresh && isDefaultUnfilteredCatalog) {
-            val cachedCatalog = _manhwaCatalogStates.value[order]
-            if (cachedCatalog != null && cachedCatalog.items.isNotEmpty()) {
-                _manhwaFeed.value = cachedCatalog.items
-                _manhwaCurrentPage.value = cachedCatalog.currentPage
-                _manhwaTotalPages.value = cachedCatalog.totalPages
-                _manhwaNextPageUrl.value = cachedCatalog.nextPageUrl
-                _manhwaCanLoadMore.value = cachedCatalog.canLoadMore
-                _manhwaError.value = null
-                _manhwaLoadMoreError.value = cachedCatalog.loadMoreError
-                _isManhwaLoading.value = false
-                _isManhwaLoadingMore.value = false
-                return
-            }
-        }
-
-        if (clearFeedBeforeLoad) {
-            _manhwaFeed.value = emptyList()
-        }
-        _isManhwaLoading.value = true
-        _isManhwaLoadingMore.value = false
-        _manhwaError.value = null
-        _manhwaLoadMoreError.value = null
-        _manhwaCurrentPage.value = 1
-        _manhwaTotalPages.value = null
-        _manhwaNextPageUrl.value = null
-        _manhwaCanLoadMore.value = true
-
-        manhwaJob = viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val pageResult = com.example.network.ManhwaReadScraper.getFeedPage(
-                    page = 1,
-                    query = query,
-                    order = order,
-                    status = status,
-                    genreIds = genreIds,
-                    forceRefresh = forceRefresh,
-                    context = getApplication()
-                )
-                if (generation != manhwaFeedGeneration.get()) return@launch
-                val seenKeys = mutableSetOf<String>()
-                val deduped = pageResult.items.filter { item ->
-                    seenKeys.add(normalizeManhwaDedupeKey(item))
-                }
-                val resolvedCanLoadMore = pageResult.hasNextPage && deduped.isNotEmpty()
-                _manhwaFeed.value = deduped
-                _manhwaCurrentPage.value = pageResult.currentPage.coerceAtLeast(1)
-                _manhwaTotalPages.value = pageResult.totalPages
-                _manhwaNextPageUrl.value = pageResult.nextPageUrl
-                _manhwaCanLoadMore.value = resolvedCanLoadMore
-                _manhwaLoadMoreError.value = null
-                if (isDefaultUnfilteredCatalog && deduped.isNotEmpty()) {
-                    manhwaCatalogGeneration(order).incrementAndGet()
-                    updateManhwaCatalogState(order) {
-                        it.copy(
-                            items = deduped,
-                            isLoading = false,
-                            isLoadingMore = false,
-                            error = null,
-                            loadMoreError = null,
-                            currentPage = pageResult.currentPage.coerceAtLeast(1),
-                            totalPages = pageResult.totalPages,
-                            nextPageUrl = pageResult.nextPageUrl,
-                            canLoadMore = resolvedCanLoadMore
-                        )
-                    }
-                }
-                if (deduped.isEmpty()) {
-                    if (!isDeviceNetworkOnline()) {
-                        _manhwaError.value = "No internet connection"
-                    } else if (isDefaultUnfilteredCatalog) {
-                        _manhwaError.value = "No manhwa available"
-                    }
-                }
-                _isManhwaLoading.value = false
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                if (generation != manhwaFeedGeneration.get()) return@launch
-                _manhwaError.value = if (!isDeviceNetworkOnline()) {
-                    "No internet connection"
-                } else {
-                    e.message ?: "Failed to load ManhwaRead catalog"
-                }
-                _isManhwaLoading.value = false
-            }
-        }
-    }
-
-    fun retryLoadMoreManhwaBrowse() {
-        loadMoreManhwaBrowse(isRetry = true)
-    }
-
-    fun loadMoreManhwaBrowse(isRetry: Boolean = false) {
-        if (_isManhwaLoading.value || _isManhwaLoadingMore.value || !_manhwaCanLoadMore.value) return
-        if (!isRetry && _manhwaLoadMoreError.value != null) return
-
-        val query = _manhwaSearchQuery.value
-        val order = _manhwaSelectedSortOrder.value
-        val status = _manhwaSelectedStatus.value
-        val genreIds = _manhwaSelectedGenreIds.value
-        val isDefaultUnfilteredCatalog = query.isBlank() &&
-            status == com.example.network.ManhwaStatusFilter.ALL &&
-            genreIds.isEmpty()
-        val generation = manhwaFeedGeneration.get()
-        _isManhwaLoadingMore.value = true
-        _manhwaLoadMoreError.value = null
-
-        manhwaLoadMoreJob = viewModelScope.launch(Dispatchers.IO) {
-            try {
-                var candidatePage = _manhwaCurrentPage.value + 1
-                var candidateNextUrl = _manhwaNextPageUrl.value
-                var attempts = 0
-                val maxAttempts = 3
-
-                while (attempts < maxAttempts) {
-                    attempts++
-                    val pageResult = com.example.network.ManhwaReadScraper.getFeedPage(
-                        page = candidatePage,
-                        query = query,
-                        order = order,
-                        status = status,
-                        genreIds = genreIds,
-                        forceRefresh = isRetry && attempts == 1,
-                        context = getApplication(),
-                        nextPageUrlOverride = candidateNextUrl
-                    )
-                    if (generation != manhwaFeedGeneration.get()) return@launch
-                    if (pageResult.items.isEmpty()) {
-                        _manhwaCanLoadMore.value = false
-                        _manhwaNextPageUrl.value = null
-                        if (isDefaultUnfilteredCatalog) {
-                            updateManhwaCatalogState(order) {
-                                it.copy(canLoadMore = false, nextPageUrl = null, loadMoreError = null)
-                            }
-                        }
-                        break
-                    }
-
-                    val existingKeys = _manhwaFeed.value.map { normalizeManhwaDedupeKey(it) }.toMutableSet()
-                    val filtered = pageResult.items.filter { item ->
-                        existingKeys.add(normalizeManhwaDedupeKey(item))
-                    }
-
-                    _manhwaCurrentPage.value = candidatePage
-                    if (filtered.isNotEmpty()) {
-                        val merged = _manhwaFeed.value + filtered
-                        val mergedTotalPages = pageResult.totalPages ?: _manhwaTotalPages.value
-                        val nextUrl = pageResult.nextPageUrl
-                        val canLoadMore = pageResult.hasNextPage
-                        _manhwaFeed.value = merged
-                        _manhwaTotalPages.value = mergedTotalPages
-                        _manhwaNextPageUrl.value = nextUrl
-                        _manhwaCanLoadMore.value = canLoadMore
-                        _manhwaLoadMoreError.value = null
-                        if (isDefaultUnfilteredCatalog) {
-                            updateManhwaCatalogState(order) { state ->
-                                state.copy(
-                                    items = merged,
-                                    currentPage = candidatePage,
-                                    totalPages = mergedTotalPages,
-                                    nextPageUrl = nextUrl,
-                                    isLoading = false,
-                                    isLoadingMore = false,
-                                    loadMoreError = null,
-                                    canLoadMore = canLoadMore
-                                )
-                            }
-                        }
-                        break
-                    } else if (!pageResult.hasNextPage) {
-                        _manhwaTotalPages.value = pageResult.totalPages ?: _manhwaTotalPages.value
-                        _manhwaNextPageUrl.value = null
-                        _manhwaCanLoadMore.value = false
-                        if (isDefaultUnfilteredCatalog) {
-                            updateManhwaCatalogState(order) {
-                                it.copy(
-                                    currentPage = candidatePage,
-                                    totalPages = pageResult.totalPages ?: it.totalPages,
-                                    nextPageUrl = null,
-                                    canLoadMore = false,
-                                    loadMoreError = null
-                                )
-                            }
-                        }
-                        break
-                    } else {
-                        candidateNextUrl = pageResult.nextPageUrl
-                        _manhwaNextPageUrl.value = candidateNextUrl
-                        candidatePage++
-                    }
-                }
-                if (attempts >= maxAttempts &&
-                    generation == manhwaFeedGeneration.get() &&
-                    _manhwaCanLoadMore.value &&
-                    candidatePage > _manhwaCurrentPage.value
-                ) {
-                    _manhwaCanLoadMore.value = false
-                    _manhwaNextPageUrl.value = null
-                }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                android.util.Log.e("MainViewModel", "Failed to load more Manhwa: ${e.message}", e)
-                if (generation == manhwaFeedGeneration.get()) {
-                    val errMsg = if (!isDeviceNetworkOnline()) {
-                        "No internet connection"
-                    } else {
-                        e.message ?: "Failed to load next page"
-                    }
-                    _manhwaLoadMoreError.value = errMsg
-                }
-            } finally {
-                if (generation == manhwaFeedGeneration.get()) {
-                    _isManhwaLoadingMore.value = false
-                }
-            }
-        }
-    }
-
-    fun openManhwaSeries(item: com.example.network.ManhwaMediaItem) {
-        resetScrollPosition("manhwa_series_${com.example.network.ManhwaReadScraper.normalizeSeriesKey(item)}")
-        navigateTo(ScreenState.ManhwaSeries(item))
-    }
-
-    fun openManhwaReader(
-        series: com.example.network.ManhwaMediaItem,
-        chapter: com.example.network.ManhwaChapterItem,
-        chapters: List<com.example.network.ManhwaChapterItem> = emptyList(),
-        initialPageIndex: Int = 0
-    ) {
-        navigateTo(
-            ScreenState.ManhwaReader(
-                series = series,
-                chapter = chapter,
-                chapters = chapters,
-                initialPageIndex = initialPageIndex.coerceAtLeast(0)
-            )
-        )
-    }
-
-    fun getManhwaReadingProgress(series: com.example.network.ManhwaMediaItem): ManhwaReadingProgress? {
-        val key = com.example.network.ManhwaReadScraper.normalizeSeriesKey(series)
-        return _manhwaReadingProgress.value[key]
-    }
-
-    fun updateManhwaReadingProgress(
-        series: com.example.network.ManhwaMediaItem,
-        chapter: com.example.network.ManhwaChapterItem,
-        pageIndex: Int,
-        pageScrollOffset: Int = 0,
-        immediate: Boolean = false
-    ) {
-        val key = com.example.network.ManhwaReadScraper.normalizeSeriesKey(series)
-        val cleanChapterUrl = chapter.chapterUrl.trim()
-        if (cleanChapterUrl.isEmpty()) return
-        val safePage = pageIndex.coerceAtLeast(0)
-        val safeOffset = pageScrollOffset.coerceAtLeast(0)
-        val existing = _manhwaReadingProgress.value[key]
-        val isUnchanged = existing != null &&
-            existing.chapterUrl.trimEnd('/').equals(cleanChapterUrl.trimEnd('/'), ignoreCase = true) &&
-            existing.pageIndex == safePage &&
-            existing.pageScrollOffset == safeOffset
-        if (!isUnchanged) {
-            _manhwaReadingProgress.update { current ->
-                val next = LinkedHashMap(current)
-                next.remove(key)
-                next[key] = ManhwaReadingProgress(
-                    chapterUrl = cleanChapterUrl,
-                    chapterTitle = chapter.title.trim(),
-                    pageIndex = safePage,
-                    pageScrollOffset = safeOffset,
-                    updatedAtMs = System.currentTimeMillis()
-                )
-                while (next.size > 250) {
-                    val oldestKey = next.keys.firstOrNull() ?: break
-                    next.remove(oldestKey)
-                }
-                next
-            }
-        } else if (!immediate || manhwaProgressSaveJob?.isActive != true) {
-            return
-        }
-        manhwaProgressSaveJob?.cancel()
-        manhwaProgressSaveJob = viewModelScope.launch(Dispatchers.IO) {
-            if (!immediate) {
-                delay(250L)
-            }
-            persistManhwaReadingProgressSnapshot(_manhwaReadingProgress.value)
-        }
-        if (!isUnchanged) {
-            scheduleAutoCloudSync(immediate = false)
-        }
-    }
-
-    private fun persistManhwaReadingProgressSnapshot(snapshot: Map<String, ManhwaReadingProgress>) {
-        runCatching {
-            val obj = JSONObject()
-            snapshot.forEach { (k, v) ->
-                obj.put(
-                    k,
-                    JSONObject().apply {
-                        put("chapterUrl", v.chapterUrl)
-                        put("chapterTitle", v.chapterTitle)
-                        put("pageIndex", v.pageIndex)
-                        put("pageScrollOffset", v.pageScrollOffset)
-                        put("updatedAtMs", v.updatedAtMs)
-                    }
-                )
-            }
-            getApplication<Application>()
-                .getSharedPreferences("manhwa_saved_prefs", Context.MODE_PRIVATE)
-                .edit()
-                .putString("manhwa_progress_json", obj.toString())
-                .commit()
-        }
-    }
-
-    private fun loadManhwaReadingProgress() {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val raw = getApplication<Application>()
-                    .getSharedPreferences("manhwa_saved_prefs", Context.MODE_PRIVATE)
-                    .getString("manhwa_progress_json", null)
-                if (!raw.isNullOrBlank()) {
-                    val obj = JSONObject(raw)
-                    val map = LinkedHashMap<String, ManhwaReadingProgress>()
-                    val keys = obj.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        val entry = obj.optJSONObject(k) ?: continue
-                        val url = entry.optString("chapterUrl", "").trim()
-                        if (url.isNotEmpty()) {
-                            map[k] = ManhwaReadingProgress(
-                                chapterUrl = url,
-                                chapterTitle = entry.optString("chapterTitle", "").trim(),
-                                pageIndex = entry.optInt("pageIndex", 0).coerceAtLeast(0),
-                                pageScrollOffset = entry.optInt("pageScrollOffset", 0).coerceAtLeast(0),
-                                updatedAtMs = entry.optLong("updatedAtMs", 0L)
-                            )
-                        }
-                    }
-                    _manhwaReadingProgress.value = map
-                }
-            }
-        }
-    }
-
-    fun downloadManhwaChapter(
-        series: com.example.network.ManhwaMediaItem,
-        chapter: com.example.network.ManhwaChapterItem
-    ): com.example.downloads.ManhwaChapterDownload {
-        return com.example.downloads.ManhwaDownloadManager.enqueueChapter(
-            context = getApplication(),
-            series = series,
-            chapter = chapter
-        )
-    }
-
-    fun downloadManhwaChapters(
-        series: com.example.network.ManhwaMediaItem,
-        chapters: List<com.example.network.ManhwaChapterItem>
-    ): Int {
-        return com.example.downloads.ManhwaDownloadManager.enqueueChapters(
-            context = getApplication(),
-            series = series,
-            chapters = chapters
-        )
-    }
-
-    fun pauseManhwaChapterDownload(downloadId: String) {
-        com.example.downloads.ManhwaDownloadManager.pauseChapter(getApplication(), downloadId)
-    }
-
-    fun resumeManhwaChapterDownload(downloadId: String) {
-        com.example.downloads.ManhwaDownloadManager.resumeOrRetryChapter(getApplication(), downloadId)
-    }
-
-    fun deleteManhwaChapterDownload(downloadId: String) {
-        com.example.downloads.ManhwaDownloadManager.deleteChapter(getApplication(), downloadId)
-    }
-
-    fun clearCompletedManhwaDownloads() {
-        com.example.downloads.ManhwaDownloadManager.clearCompleted(getApplication())
-    }
-
-    private fun parseManhwaSavedJsonArray(rawJson: String?): List<ManhwaSavedItem> {
-        if (rawJson.isNullOrBlank()) return emptyList()
-        val arr = JSONArray(rawJson)
-        val result = ArrayList<ManhwaSavedItem>(arr.length())
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val id = obj.optString("id", "").trim()
-            val title = obj.optString("title", "").trim()
-            val seriesUrl = obj.optString("seriesUrl", "").trim()
-            if (id.isEmpty() && title.isEmpty() && seriesUrl.isEmpty()) continue
-            result.add(
-                ManhwaSavedItem(
-                    id = id.ifEmpty {
-                        com.example.network.ManhwaReadScraper.normalizeSeriesKey(id, title, seriesUrl)
-                    },
-                    title = title.ifEmpty { id },
-                    posterUrl = obj.optString("posterUrl", "").trim(),
-                    seriesUrl = seriesUrl,
-                    latestChapter = obj.optString("latestChapter", "").trim(),
-                    rating = obj.optString("rating", "").trim(),
-                    savedAt = obj.optLong("savedAt", System.currentTimeMillis())
-                )
-            )
-        }
-        return result
-    }
-
-    private fun serializeManhwaSavedJsonArray(items: List<ManhwaSavedItem>): String {
-        val arr = JSONArray()
-        for (item in items) {
-            arr.put(
-                JSONObject().apply {
-                    put("id", item.id)
-                    put("title", item.title)
-                    put("posterUrl", item.posterUrl)
-                    put("seriesUrl", item.seriesUrl)
-                    put("latestChapter", item.latestChapter)
-                    put("rating", item.rating)
-                    put("savedAt", item.savedAt)
-                }
-            )
-        }
-        return arr.toString()
-    }
-
-    private fun loadSavedManhwaItems() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val prefs = getApplication<Application>().getSharedPreferences("manhwa_saved_prefs", Context.MODE_PRIVATE)
-                val diskList = parseManhwaSavedJsonArray(prefs.getString("saved_manhwa_json", null))
-                    .distinctBy { com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl) }
-                synchronized(manhwaSavedLock) {
-                    val preAdded = _savedManhwaItems.value
-                    val combined = (preAdded + diskList.filterNot {
-                        com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl) in preHydrationRemovedManhwaSavedKeys
-                    }).distinctBy { com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl) }
-                    preHydrationRemovedManhwaSavedKeys.clear()
-                    _savedManhwaItems.value = combined
-                    _savedManhwaKeys.value = combined.map {
-                        com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl)
-                    }.toSet()
-                }
-            } catch (e: Exception) {
-                android.util.Log.e("MainViewModel", "Error loading saved Manhwa items", e)
-            } finally {
-                manhwaSavedHydratedSignal.complete(Unit)
-            }
-        }
-    }
-
-    private fun persistManhwaSavedItemsSync(list: List<ManhwaSavedItem>) {
-        synchronized(manhwaSavedDiskLock) {
-            try {
-                val prefs = getApplication<Application>().getSharedPreferences("manhwa_saved_prefs", Context.MODE_PRIVATE)
-                prefs.edit().putString("saved_manhwa_json", serializeManhwaSavedJsonArray(list)).commit()
-            } catch (e: Exception) {
-                android.util.Log.e("MainViewModel", "Error saving Manhwa items", e)
-            }
-        }
-    }
-
-    private fun persistManhwaSavedItems() {
-        viewModelScope.launch(Dispatchers.IO) {
-            manhwaSavedHydratedSignal.await()
-            val latest = synchronized(manhwaSavedLock) { _savedManhwaItems.value }
-            persistManhwaSavedItemsSync(latest)
-        }
-    }
-
-    fun isManhwaSaved(item: ManhwaMediaItem): Boolean {
-        val key = com.example.network.ManhwaReadScraper.normalizeSeriesKey(item)
-        return _savedManhwaKeys.value.contains(key) ||
-            _savedManhwaItems.value.any {
-                com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl) == key
-            }
-    }
-
-    fun toggleSaveManhwa(item: ManhwaMediaItem): Boolean {
-        val key = com.example.network.ManhwaReadScraper.normalizeSeriesKey(item)
-        val nowSaved: Boolean = synchronized(manhwaSavedLock) {
-            val current = _savedManhwaItems.value
-            val exists = current.any {
-                com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl) == key
-            }
-            if (!manhwaSavedHydratedSignal.isCompleted) {
-                if (exists) {
-                    preHydrationRemovedManhwaSavedKeys.add(key)
-                } else {
-                    preHydrationRemovedManhwaSavedKeys.remove(key)
-                }
-            }
-            val updated = if (exists) {
-                current.filterNot {
-                    com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl) == key
-                }
-            } else {
-                val newEntry = ManhwaSavedItem(
-                    id = item.id.trim().ifEmpty { key },
-                    title = item.title.trim().ifEmpty { key },
-                    posterUrl = item.posterUrl.trim(),
-                    seriesUrl = item.seriesUrl.trim(),
-                    latestChapter = item.latestChapter.trim(),
-                    rating = item.rating.trim(),
-                    savedAt = System.currentTimeMillis()
-                )
-                listOf(newEntry) + current
-            }
-            _savedManhwaItems.value = updated
-            _savedManhwaKeys.value = updated.map {
-                com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl)
-            }.toSet()
-            !exists
-        }
-        persistManhwaSavedItems()
-        scheduleAutoCloudSync()
-        return nowSaved
-    }
-
-    fun removeManhwaFromSaved(item: ManhwaMediaItem) {
-        val key = com.example.network.ManhwaReadScraper.normalizeSeriesKey(item)
-        val removed = synchronized(manhwaSavedLock) {
-            val current = _savedManhwaItems.value
-            val updated = current.filterNot {
-                com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl) == key
-            }
-            if (!manhwaSavedHydratedSignal.isCompleted) {
-                preHydrationRemovedManhwaSavedKeys.add(key)
-            }
-            if (updated.size != current.size) {
-                _savedManhwaItems.value = updated
-                _savedManhwaKeys.value = updated.map {
-                    com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl)
-                }.toSet()
-                true
-            } else {
-                false
-            }
-        }
-        if (removed) {
-            persistManhwaSavedItems()
             scheduleAutoCloudSync()
         }
     }
@@ -16914,11 +15771,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var homeNetworkCallback: ConnectivityManager.NetworkCallback? = null
     private var homeNetworkRecoveryJob: Job? = null
     private var kanimeNetworkRecoveryJob: Job? = null
-    private var manhwaNetworkRecoveryJob: Job? = null
     private var ekentaiNetworkRecoveryJob: Job? = null
     private val wasNetworkUnavailableForHome = java.util.concurrent.atomic.AtomicBoolean(false)
     private val hasRequestedKanimeCatalogs = java.util.concurrent.atomic.AtomicBoolean(false)
-    private val hasRequestedManhwaCatalogs = java.util.concurrent.atomic.AtomicBoolean(false)
     private val hasRequestedEKentaiCatalog = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun isDeviceNetworkOnline(): Boolean {
@@ -17033,42 +15888,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun hasAnyEmptyOrFailedManhwaCatalog(): Boolean {
-        val states = _manhwaCatalogStates.value
-        val hasFailedCatalog = com.example.network.ManhwaSortOrder.entries.any { order ->
-            val state = states[order]
-            state != null && !state.isLoading && state.items.isEmpty()
-        }
-        val hasFailedBrowse = !_isManhwaLoading.value &&
-            _manhwaFeed.value.isEmpty() &&
-            _manhwaError.value != null
-        return hasFailedCatalog || hasFailedBrowse
-    }
-
-    private fun retryFailedManhwaCatalogs() {
-        val states = _manhwaCatalogStates.value
-        com.example.network.ManhwaSortOrder.entries.forEach { order ->
-            val state = states[order]
-            if (state != null && !state.isLoading && state.items.isEmpty()) {
-                loadManhwaCatalog(order = order, forceRefresh = true)
-            }
-        }
-        if (!_isManhwaLoading.value &&
-            _manhwaFeed.value.isEmpty() &&
-            _manhwaError.value != null
-        ) {
-            loadManhwaBrowseFeed(forceRefresh = true)
-        }
-    }
-
-    private fun scheduleManhwaRecoveryOnReconnect() {
-        manhwaNetworkRecoveryJob?.cancel()
-        manhwaNetworkRecoveryJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(850L)
-            retryFailedManhwaCatalogs()
-        }
-    }
-
     private fun scheduleHomeCatalogRecoveryOnReconnect() {
         homeNetworkRecoveryJob?.cancel()
         homeNetworkRecoveryJob = viewModelScope.launch(Dispatchers.IO) {
@@ -17097,9 +15916,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (hasRequestedKanimeCatalogs.get() && hasAnyEmptyOrFailedKanimeCatalog()) {
                         scheduleKanimeRecoveryOnReconnect()
                     }
-                    if (hasRequestedManhwaCatalogs.get() && hasAnyEmptyOrFailedManhwaCatalog()) {
-                        scheduleManhwaRecoveryOnReconnect()
-                    }
                     if (hasRequestedEKentaiCatalog.get() && !_isEKentaiLoading.value && _ekentaiFeed.value.isEmpty() && _ekentaiError.value != null) {
                         ekentaiNetworkRecoveryJob?.cancel()
                         ekentaiNetworkRecoveryJob = viewModelScope.launch(Dispatchers.IO) {
@@ -17120,9 +15936,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         if (hasRequestedKanimeCatalogs.get() && hasAnyEmptyOrFailedKanimeCatalog()) {
                             scheduleKanimeRecoveryOnReconnect()
-                        }
-                        if (hasRequestedManhwaCatalogs.get() && hasAnyEmptyOrFailedManhwaCatalog()) {
-                            scheduleManhwaRecoveryOnReconnect()
                         }
                         if (hasRequestedEKentaiCatalog.get() && !_isEKentaiLoading.value && _ekentaiFeed.value.isEmpty() && _ekentaiError.value != null) {
                             ekentaiNetworkRecoveryJob?.cancel()
@@ -17163,8 +15976,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homeNetworkRecoveryJob = null
         kanimeNetworkRecoveryJob?.cancel()
         kanimeNetworkRecoveryJob = null
-        manhwaNetworkRecoveryJob?.cancel()
-        manhwaNetworkRecoveryJob = null
         ekentaiNetworkRecoveryJob?.cancel()
         ekentaiNetworkRecoveryJob = null
         val cb = homeNetworkCallback ?: return
@@ -18561,13 +17372,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val directXxxclubUrl = (listOfNotNull(scene.studioUrl) + scene.sceneUrls.map { it.url })
                     .firstOrNull { it.contains("xxxclub.to/torrents/details/", ignoreCase = true) }
                     .orEmpty()
+                val isVrScene = com.example.network.torrent.Xxxclub.detectVrScene(
+                    studioNames = listOfNotNull(scene.studioName, scene.parentStudioName),
+                    tagNames = effectiveSceneForSearch.tagNames
+                )
                 val torrentResult = fetchMagnetInternal(
                     title = searchTitle,
                     selectedActors = actorEntities,
                     selectedStudios = studioEntities,
                     assignedDate = parsedDate,
                     urlHD = directXxxclubUrl,
-                    url4K = ""
+                    url4K = "",
+                    isVr = isVrScene
                 )
 
                 val hdTarget = torrentResult?.magnet1080p?.takeIf { it.isNotBlank() }
@@ -20230,6 +19046,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val directQuickSaveXxxclubUrl = (listOfNotNull(normalizedScene.studioUrl) + normalizedScene.sceneUrls.map { it.url })
                     .firstOrNull { it.contains("xxxclub.to/torrents/details/", ignoreCase = true) }
                     .orEmpty()
+                val isQuickSaveVr = com.example.network.torrent.Xxxclub.detectVrScene(
+                    studioNames = listOfNotNull(normalizedScene.studioName, normalizedScene.parentStudioName),
+                    tagNames = normalizedScene.tagNames
+                )
                 val torrentResult = try {
                     fetchMagnetInternal(
                         title = normalizedScene.title,
@@ -20237,7 +19057,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         selectedStudios = studioEntitiesForSearch,
                         assignedDate = parsedDate,
                         urlHD = directQuickSaveXxxclubUrl,
-                        url4K = ""
+                        url4K = "",
+                        isVr = isQuickSaveVr
                     )
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
@@ -20462,8 +19283,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             loadSavedOnlyhavenPosts()
             loadSavedKanimeItems()
             loadKanimeHistoryItems()
-            loadSavedManhwaItems()
-            loadManhwaReadingProgress()
             loadSavedEKentaiItems()
             loadEKentaiReadingProgress()
             loadSupabaseSyncPrefs()
@@ -20487,9 +19306,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     studioManagementManualOnly,
                     combine(
                         pawchiveSavedSortOption,
-                        kanimeSavedSortOption,
-                        manhwaSavedSortOption
-                    ) { pwSort, kSort, mSort -> "$pwSort|$kSort|$mSort" }
+                        kanimeSavedSortOption
+                    ) { pwSort, kSort -> "$pwSort|$kSort" }
                 ) { aJavOnly, aManualOnly, sManualOnly, otherSorts ->
                     "$aJavOnly|$aManualOnly|$sManualOnly|$otherSorts"
                 }
@@ -20900,13 +19718,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val directXxxclubUrl = (listOfNotNull(scene.studioUrl) + scene.sceneUrls.map { it.url })
                         .firstOrNull { it.contains("xxxclub.to/torrents/details/", ignoreCase = true) }
                         .orEmpty()
+                    val isVrScene = com.example.network.torrent.Xxxclub.detectVrScene(
+                        studioNames = listOfNotNull(scene.studioName, scene.parentStudioName),
+                        tagNames = effectiveSceneForSearch.tagNames
+                    )
                     val torrentResult = fetchMagnetInternal(
                         title = searchTitle,
                         selectedActors = actorEntities,
                         selectedStudios = studioEntities,
                         assignedDate = parsedDate,
                         urlHD = directXxxclubUrl,
-                        url4K = ""
+                        url4K = "",
+                        isVr = isVrScene
                     )
 
                     if (torrentResult != null && torrentResult.hasResult) {

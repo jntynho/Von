@@ -540,7 +540,7 @@ fun KanimeEpisodesScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clipToBounds()
-                                .manhwaElasticOverscroll(
+                                .elasticOverscroll(
                                     scrollableState = listState,
                                     isHorizontal = false,
                                     allowStartStretch = true,
@@ -685,7 +685,7 @@ fun KanimeEpisodesScreen(
                                     state = actionsRowState,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .manhwaElasticOverscroll(actionsRowState, isHorizontal = true),
+                                        .elasticOverscroll(actionsRowState, isHorizontal = true),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -1069,7 +1069,7 @@ fun KanimeEpisodesScreen(
                                                     state = galleryRowState,
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .manhwaElasticOverscroll(galleryRowState, isHorizontal = true)
+                                                        .elasticOverscroll(galleryRowState, isHorizontal = true)
                                                         .testTag("kanime_watch_gallery_row"),
                                                     horizontalArrangement = Arrangement.spacedBy(KANIME_ROW_ITEM_SPACING)
                                                 ) {
@@ -1092,7 +1092,7 @@ fun KanimeEpisodesScreen(
                                                             modifier = Modifier
                                                                 .width(KANIME_GALLERY_THUMB_WIDTH)
                                                                 .aspectRatio(KANIME_WIDE_ASPECT_RATIO)
-                                                                .manhwaPressSpring(shotInteraction, pressedScale = 0.96f)
+                                                                .pressSpring(shotInteraction, pressedScale = 0.96f)
                                                                 .clip(KANIME_POSTER_SHAPE)
                                                                 .clickable(
                                                                     interactionSource = shotInteraction,
@@ -1132,7 +1132,7 @@ fun KanimeEpisodesScreen(
                                             state = relatedRowState,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .manhwaElasticOverscroll(relatedRowState, isHorizontal = true)
+                                                .elasticOverscroll(relatedRowState, isHorizontal = true)
                                                 .testTag("kanime_watch_related_row"),
                                             horizontalArrangement = Arrangement.spacedBy(KANIME_ROW_ITEM_SPACING)
                                         ) {

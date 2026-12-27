@@ -8,8 +8,6 @@ import com.example.data.local.entity.StudioEntity
 import com.example.network.CustomPornhubCatalogue
 import com.example.network.CustomXhamsterCatalogue
 import com.example.network.KanimeSavedItem
-import com.example.network.ManhwaReadScraper
-import com.example.network.ManhwaSavedItem
 import com.example.network.OnlyhavenCreator
 import com.example.network.OnlyhavenMediaItem
 import com.example.network.OnlyhavenSavedPost
@@ -32,14 +30,6 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.math.abs
 
-data class ManhwaProgressSnapshot(
-    val chapterUrl: String,
-    val chapterTitle: String = "",
-    val pageIndex: Int = 0,
-    val pageScrollOffset: Int = 0,
-    val updatedAtMs: Long = 0L
-)
-
 data class VaultUiPreferences(
     val javHideCompilations: Boolean = false,
     val javHideVr: Boolean = false,
@@ -56,7 +46,6 @@ data class VaultUiPreferences(
     val savedCreatorsSortOption: String = "RECENTLY_ADDED",
     val pawchiveSavedSortOption: String = "RECENTLY_ADDED",
     val kanimeSavedSortOption: String = "RECENTLY_SAVED",
-    val manhwaSavedSortOption: String = "RECENTLY_SAVED",
     val ekentaiSavedSortOption: String = "FAVORITED_TIME",
     val onlyhavenPostGridColumns: Int = 3,
     val pawchivePostGridColumns: Int = 3,
@@ -66,8 +55,7 @@ data class VaultUiPreferences(
     val perPornhubProfileSortModes: Map<String, String> = emptyMap(),
     val perXhamsterProfileSortModes: Map<String, String> = emptyMap(),
     val perXhamsterProfileQualityFilters: Map<String, String> = emptyMap(),
-    val ekentaiReadingProgress: Map<String, Int> = emptyMap(),
-    val manhwaReadingProgress: Map<String, ManhwaProgressSnapshot> = emptyMap()
+    val ekentaiReadingProgress: Map<String, Int> = emptyMap()
 )
 
 data class BackupBinaryEncodingResult(
@@ -94,7 +82,6 @@ data class BackupEncodingResult(
     val savedPawchiveCreatorsCount: Int = 0,
     val savedPawchivePostsCount: Int = 0,
     val savedKanimeCount: Int = 0,
-    val savedManhwaCount: Int = 0,
     val customPornhubCataloguesCount: Int = 0,
     val customXhamsterCataloguesCount: Int = 0,
     val includesSettings: Boolean = false
@@ -111,7 +98,6 @@ data class BackupEncodingResult(
             savedPawchiveCreatorsCount +
             savedPawchivePostsCount +
             savedKanimeCount +
-            savedManhwaCount +
             customPornhubCataloguesCount +
             customXhamsterCataloguesCount
 }
@@ -128,7 +114,6 @@ data class DecodedBackupData(
     val savedPawchiveCreators: List<OnlyhavenCreator> = emptyList(),
     val savedPawchivePosts: List<OnlyhavenSavedPost> = emptyList(),
     val savedKanimeItems: List<KanimeSavedItem> = emptyList(),
-    val savedManhwaItems: List<ManhwaSavedItem> = emptyList(),
     val settings: SettingsEntity? = null,
     val uiPrefs: VaultUiPreferences? = null,
     val historyClearedAtMs: Long = 0L,
@@ -146,7 +131,6 @@ data class DecodedBackupData(
             savedPawchiveCreators.size +
             savedPawchivePosts.size +
             savedKanimeItems.size +
-            savedManhwaItems.size +
             (uiPrefs?.customPornhubCatalogues?.size ?: 0) +
             (uiPrefs?.customXhamsterCatalogues?.size ?: 0)
 }
@@ -726,7 +710,6 @@ object CloudBackupCodec {
         savedPawchiveCreators: List<OnlyhavenCreator>,
         savedPawchivePosts: List<OnlyhavenSavedPost>,
         savedKanimeItems: List<KanimeSavedItem>,
-        savedManhwaItems: List<ManhwaSavedItem>,
         uiPrefs: VaultUiPreferences?,
         historyClearedAtMs: Long = 0L,
         historyDeletedIds: Map<String, Long> = emptyMap()
@@ -808,10 +791,6 @@ object CloudBackupCodec {
             collectUrl(it.posterUrl)
             collectUrl(it.episodeUrl)
         }
-        savedManhwaItems.forEach {
-            collectUrl(it.posterUrl)
-            collectUrl(it.seriesUrl)
-        }
         uiPrefs?.customPornhubCatalogues?.forEach {
             collectUrl(it.profileUrl)
             collectUrl(it.avatarUrl)
@@ -819,9 +798,6 @@ object CloudBackupCodec {
         uiPrefs?.customXhamsterCatalogues?.forEach {
             collectUrl(it.profileUrl)
             collectUrl(it.avatarUrl)
-        }
-        uiPrefs?.manhwaReadingProgress?.values?.forEach {
-            collectUrl(it.chapterUrl)
         }
 
         val dynamicPrefixes = buildDynamicUrlPrefixes(candidateUrls)
@@ -1416,23 +1392,6 @@ object CloudBackupCodec {
             compactRoot.put("ks", ksArr)
         }
 
-        // 6d. Saved Manhwa Titles (URL-only + prefix compression)
-        if (savedManhwaItems.isNotEmpty()) {
-            val msArr = JSONArray()
-            for (m in savedManhwaItems) {
-                val obj = JSONObject()
-                obj.put("i", m.id)
-                obj.put("t", m.title)
-                compressUrlToken(sanitizeExternalUrl(m.posterUrl, onStrip), prefixes)?.let { obj.put("p", it) }
-                compressUrlToken(sanitizeExternalUrl(m.seriesUrl, onStrip), prefixes)?.let { obj.put("u", it) }
-                if (m.latestChapter.isNotBlank()) obj.put("lc", m.latestChapter)
-                if (m.rating.isNotBlank()) obj.put("rt", m.rating)
-                if (m.savedAt > 0L) obj.put("sa", m.savedAt)
-                msArr.put(obj)
-            }
-            compactRoot.put("ms", msArr)
-        }
-
         // 7. Complete App Settings & Customizations (fully delta-encoded against defaults)
         if (settings != null) {
             val def = SettingsEntity()
@@ -1445,8 +1404,6 @@ object CloudBackupCodec {
             if (settings.enableAiCaptionFallback != def.enableAiCaptionFallback) stObj.put("af", settings.enableAiCaptionFallback)
             if (settings.translateDescriptions != def.translateDescriptions) stObj.put("td", settings.translateDescriptions)
             if (settings.descriptionTargetLang != def.descriptionTargetLang) stObj.put("dl", settings.descriptionTargetLang)
-            if (settings.manhwaTranslationTargetLang != def.manhwaTranslationTargetLang) stObj.put("mtl", settings.manhwaTranslationTargetLang)
-            if (settings.manhwaTranslationProvider != def.manhwaTranslationProvider) stObj.put("mtp", settings.manhwaTranslationProvider)
             if (settings.hideUpcomingJavScenes != def.hideUpcomingJavScenes) stObj.put("hu", settings.hideUpcomingJavScenes)
             if (settings.highQualityJavPhotoset != def.highQualityJavPhotoset) stObj.put("hqjp", settings.highQualityJavPhotoset)
             if (settings.adaptiveCoverAspectRatio != def.adaptiveCoverAspectRatio) stObj.put("ar", settings.adaptiveCoverAspectRatio)
@@ -1564,9 +1521,6 @@ object CloudBackupCodec {
             if (uiPrefs.kanimeSavedSortOption != defUi.kanimeSavedSortOption && uiPrefs.kanimeSavedSortOption.isNotBlank()) {
                 upfObj.put("kss", uiPrefs.kanimeSavedSortOption)
             }
-            if (uiPrefs.manhwaSavedSortOption != defUi.manhwaSavedSortOption && uiPrefs.manhwaSavedSortOption.isNotBlank()) {
-                upfObj.put("mss", uiPrefs.manhwaSavedSortOption)
-            }
             if (uiPrefs.ekentaiSavedSortOption != defUi.ekentaiSavedSortOption && uiPrefs.ekentaiSavedSortOption.isNotBlank()) {
                 upfObj.put("ess", uiPrefs.ekentaiSavedSortOption)
             }
@@ -1627,23 +1581,6 @@ object CloudBackupCodec {
                 }
                 if (ekpObj.length() > 0) upfObj.put("ekp", ekpObj)
             }
-            if (uiPrefs.manhwaReadingProgress.isNotEmpty()) {
-                val mwpObj = JSONObject()
-                for (k in uiPrefs.manhwaReadingProgress.keys.sorted()) {
-                    val prog = uiPrefs.manhwaReadingProgress[k] ?: continue
-                    val cleanUrl = sanitizeExternalUrl(prog.chapterUrl, onStrip) ?: continue
-                    val compressedUrl = compressUrlToken(cleanUrl, prefixes) ?: cleanUrl
-                    val arr = JSONArray().apply {
-                        put(compressedUrl)
-                        put(prog.chapterTitle.trim())
-                        put(prog.pageIndex.coerceAtLeast(0))
-                        put(prog.pageScrollOffset.coerceAtLeast(0))
-                        put(prog.updatedAtMs.coerceAtLeast(0L))
-                    }
-                    mwpObj.put(k, arr)
-                }
-                if (mwpObj.length() > 0) upfObj.put("mwp", mwpObj)
-            }
             if (upfObj.length() > 0) {
                 compactRoot.put("upf", upfObj)
             }
@@ -1674,8 +1611,7 @@ object CloudBackupCodec {
             (savedCatalogScenes.size * 160) +
             ((savedOnlyhavenCreators.size + savedPawchiveCreators.size) * 130) +
             ((savedOnlyhavenPosts.size + savedPawchivePosts.size) * 180) +
-            (savedKanimeItems.size * 110) +
-            (savedManhwaItems.size * 120)
+            (savedKanimeItems.size * 110)
         return Triple(minifiedJson, minifiedBytes, strippedImages to prettyOverheadEstimate)
     }
 
@@ -1694,7 +1630,6 @@ object CloudBackupCodec {
         savedPawchivePosts: List<OnlyhavenSavedPost> = emptyList(),
         savedKanimeItems: List<KanimeSavedItem> = emptyList(),
         uiPrefs: VaultUiPreferences? = null,
-        savedManhwaItems: List<ManhwaSavedItem> = emptyList(),
         historyClearedAtMs: Long = 0L,
         historyDeletedIds: Map<String, Long> = emptyMap()
     ): BackupEncodingResult {
@@ -1711,7 +1646,6 @@ object CloudBackupCodec {
             savedPawchiveCreators = savedPawchiveCreators,
             savedPawchivePosts = savedPawchivePosts,
             savedKanimeItems = savedKanimeItems,
-            savedManhwaItems = savedManhwaItems,
             uiPrefs = uiPrefs,
             historyClearedAtMs = historyClearedAtMs,
             historyDeletedIds = historyDeletedIds
@@ -1773,7 +1707,6 @@ object CloudBackupCodec {
             savedPawchiveCreatorsCount = savedPawchiveCreators.size,
             savedPawchivePostsCount = savedPawchivePosts.size,
             savedKanimeCount = savedKanimeItems.size,
-            savedManhwaCount = savedManhwaItems.size,
             customPornhubCataloguesCount = uiPrefs?.customPornhubCatalogues?.size ?: 0,
             customXhamsterCataloguesCount = uiPrefs?.customXhamsterCatalogues?.size ?: 0,
             includesSettings = settings != null
@@ -1798,7 +1731,6 @@ object CloudBackupCodec {
         savedPawchivePosts: List<OnlyhavenSavedPost> = emptyList(),
         savedKanimeItems: List<KanimeSavedItem> = emptyList(),
         uiPrefs: VaultUiPreferences? = null,
-        savedManhwaItems: List<ManhwaSavedItem> = emptyList(),
         historyClearedAtMs: Long = 0L,
         historyDeletedIds: Map<String, Long> = emptyMap()
     ): BackupBinaryEncodingResult {
@@ -1815,7 +1747,6 @@ object CloudBackupCodec {
             savedPawchiveCreators = savedPawchiveCreators,
             savedPawchivePosts = savedPawchivePosts,
             savedKanimeItems = savedKanimeItems,
-            savedManhwaItems = savedManhwaItems,
             uiPrefs = uiPrefs,
             historyClearedAtMs = historyClearedAtMs,
             historyDeletedIds = historyDeletedIds
@@ -1855,7 +1786,6 @@ object CloudBackupCodec {
             savedPawchiveCreatorsCount = savedPawchiveCreators.size,
             savedPawchivePostsCount = savedPawchivePosts.size,
             savedKanimeCount = savedKanimeItems.size,
-            savedManhwaCount = savedManhwaItems.size,
             customPornhubCataloguesCount = uiPrefs?.customPornhubCatalogues?.size ?: 0,
             customXhamsterCataloguesCount = uiPrefs?.customXhamsterCatalogues?.size ?: 0,
             includesSettings = settings != null
@@ -2536,32 +2466,6 @@ object CloudBackupCodec {
             }
         }.distinctBy { kstreamScraper.normalizeSeriesKey(it.id, it.title, it.episodeUrl) }
 
-        val savedManhwaItems = mutableListOf<ManhwaSavedItem>().apply {
-            root.optJSONArray("ms")?.let { msArr ->
-                for (i in 0 until msArr.length()) {
-                    val obj = msArr.optJSONObject(i) ?: continue
-                    val rawId = obj.optString("i", "").trim()
-                    val title = obj.optString("t", "").trim()
-                    val posterUrl = readUrl(obj.optString("p", "")).orEmpty()
-                    val seriesUrl = readUrl(obj.optString("u", "")).orEmpty()
-                    if (rawId.isEmpty() && title.isEmpty() && seriesUrl.isEmpty()) continue
-                    add(
-                        ManhwaSavedItem(
-                            id = rawId.ifEmpty {
-                                ManhwaReadScraper.normalizeSeriesKey(rawId, title, seriesUrl)
-                            },
-                            title = title.ifEmpty { rawId },
-                            posterUrl = posterUrl,
-                            seriesUrl = seriesUrl,
-                            latestChapter = obj.optString("lc", "").trim(),
-                            rating = obj.optString("rt", "").trim(),
-                            savedAt = obj.optLong("sa", fallbackBaseTime - i * 1000L)
-                        )
-                    )
-                }
-            }
-        }.distinctBy { ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl) }
-
         val restoredSettings: SettingsEntity? = root.optJSONObject("st")?.let { stObj ->
             val base = baseSettings ?: SettingsEntity()
             base.copy(
@@ -2573,8 +2477,6 @@ object CloudBackupCodec {
                 enableAiCaptionFallback = if (stObj.has("af")) stObj.optBoolean("af", base.enableAiCaptionFallback) else base.enableAiCaptionFallback,
                 translateDescriptions = if (stObj.has("td")) stObj.optBoolean("td", base.translateDescriptions) else base.translateDescriptions,
                 descriptionTargetLang = stObj.optString("dl", base.descriptionTargetLang).ifBlank { base.descriptionTargetLang },
-                manhwaTranslationTargetLang = stObj.optString("mtl", base.manhwaTranslationTargetLang).ifBlank { base.manhwaTranslationTargetLang },
-                manhwaTranslationProvider = stObj.optString("mtp", base.manhwaTranslationProvider).ifBlank { base.manhwaTranslationProvider },
                 hideUpcomingJavScenes = if (stObj.has("hu")) stObj.optBoolean("hu", base.hideUpcomingJavScenes) else base.hideUpcomingJavScenes,
                 highQualityJavPhotoset = if (stObj.has("hqjp")) stObj.optBoolean("hqjp", base.highQualityJavPhotoset) else base.highQualityJavPhotoset,
                 adaptiveCoverAspectRatio = if (stObj.has("ar")) stObj.optBoolean("ar", base.adaptiveCoverAspectRatio) else base.adaptiveCoverAspectRatio,
@@ -2733,36 +2635,6 @@ object CloudBackupCodec {
                     if (k.isNotBlank() && page > 0) ekpMap[k] = page
                 }
             }
-            val mwpMap = LinkedHashMap<String, ManhwaProgressSnapshot>()
-            upfObj.optJSONObject("mwp")?.let { mwpObj ->
-                val keys = mwpObj.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    if (k.isBlank()) continue
-                    val arr = mwpObj.optJSONArray(k)
-                    if (arr != null && arr.length() >= 1) {
-                        val url = readUrl(arr.optString(0, "")) ?: continue
-                        mwpMap[k] = ManhwaProgressSnapshot(
-                            chapterUrl = url,
-                            chapterTitle = if (arr.length() >= 2) arr.optString(1, "").trim() else "",
-                            pageIndex = if (arr.length() >= 3) arr.optInt(2, 0).coerceAtLeast(0) else 0,
-                            pageScrollOffset = if (arr.length() >= 4) arr.optInt(3, 0).coerceAtLeast(0) else 0,
-                            updatedAtMs = if (arr.length() >= 5) arr.optLong(4, 0L).coerceAtLeast(0L) else 0L
-                        )
-                    } else {
-                        mwpObj.optJSONObject(k)?.let { entry ->
-                            val url = readUrl(entry.optString("chapterUrl", "")) ?: continue
-                            mwpMap[k] = ManhwaProgressSnapshot(
-                                chapterUrl = url,
-                                chapterTitle = entry.optString("chapterTitle", "").trim(),
-                                pageIndex = entry.optInt("pageIndex", 0).coerceAtLeast(0),
-                                pageScrollOffset = entry.optInt("pageScrollOffset", 0).coerceAtLeast(0),
-                                updatedAtMs = entry.optLong("updatedAtMs", 0L).coerceAtLeast(0L)
-                            )
-                        }
-                    }
-                }
-            }
             VaultUiPreferences(
                 javHideCompilations = upfObj.optBoolean("jhc", defUi.javHideCompilations),
                 javHideVr = upfObj.optBoolean("jhv", defUi.javHideVr),
@@ -2779,7 +2651,6 @@ object CloudBackupCodec {
                 savedCreatorsSortOption = upfObj.optString("scs", defUi.savedCreatorsSortOption).ifBlank { defUi.savedCreatorsSortOption },
                 pawchiveSavedSortOption = upfObj.optString("pss", defUi.pawchiveSavedSortOption).ifBlank { defUi.pawchiveSavedSortOption },
                 kanimeSavedSortOption = upfObj.optString("kss", defUi.kanimeSavedSortOption).ifBlank { defUi.kanimeSavedSortOption },
-                manhwaSavedSortOption = upfObj.optString("mss", defUi.manhwaSavedSortOption).ifBlank { defUi.manhwaSavedSortOption },
                 ekentaiSavedSortOption = upfObj.optString("ess", defUi.ekentaiSavedSortOption).ifBlank { defUi.ekentaiSavedSortOption },
                 onlyhavenPostGridColumns = upfObj.optInt("ohg", defUi.onlyhavenPostGridColumns).coerceIn(2, 4),
                 pawchivePostGridColumns = upfObj.optInt("pwg", defUi.pawchivePostGridColumns).coerceIn(2, 4),
@@ -2789,8 +2660,7 @@ object CloudBackupCodec {
                 perPornhubProfileSortModes = readStringMap(upfObj.optJSONObject("pps")),
                 perXhamsterProfileSortModes = readStringMap(upfObj.optJSONObject("xps")),
                 perXhamsterProfileQualityFilters = readStringMap(upfObj.optJSONObject("xpq")),
-                ekentaiReadingProgress = ekpMap,
-                manhwaReadingProgress = mwpMap
+                ekentaiReadingProgress = ekpMap
             )
         }
 
@@ -2821,7 +2691,6 @@ object CloudBackupCodec {
             savedPawchiveCreators = pawchiveCreators,
             savedPawchivePosts = pawchivePosts,
             savedKanimeItems = savedKanimeItems,
-            savedManhwaItems = savedManhwaItems,
             settings = restoredSettings,
             uiPrefs = restoredUiPrefs,
             historyClearedAtMs = decodedHistoryClearedAtMs,

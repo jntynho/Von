@@ -362,7 +362,7 @@ internal fun KanimeClientChip(
     ) {
         Row(
             modifier = Modifier
-                .manhwaPressSpring(interactionSource = interactionSource, pressedScale = 0.94f)
+                .pressSpring(interactionSource = interactionSource, pressedScale = 0.94f)
                 .animateContentSize(
                     animationSpec = spring(
                         dampingRatio = 0.8f,
@@ -429,7 +429,7 @@ internal fun KanimeActiveFilterTag(
     ) {
         Row(
             modifier = Modifier
-                .manhwaPressSpring(interactionSource = interactionSource, pressedScale = 0.94f)
+                .pressSpring(interactionSource = interactionSource, pressedScale = 0.94f)
                 .animateContentSize(
                     animationSpec = spring(
                         dampingRatio = 0.8f,
@@ -541,7 +541,7 @@ internal fun KanimeCleanPosterCard(
 
     Column(
         modifier = modifier
-            .manhwaPressSpring(interactionSource = interactionSource, pressedScale = 0.965f)
+            .pressSpring(interactionSource = interactionSource, pressedScale = 0.965f)
             .clip(KANIME_POSTER_SHAPE)
             .then(
                 if (onLongClick != null) {
@@ -981,7 +981,7 @@ internal fun KanimeFailedPlaceholderCard(
 
     Column(
         modifier = modifier
-            .manhwaPressSpring(interactionSource = interactionSource, pressedScale = 0.965f)
+            .pressSpring(interactionSource = interactionSource, pressedScale = 0.965f)
             .clip(KANIME_POSTER_SHAPE)
             .clickable(
                 interactionSource = interactionSource,
@@ -1105,7 +1105,7 @@ internal fun KanimeErrorActionBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .manhwaPressSpring(retryInteraction, pressedScale = 0.97f)
+                .pressSpring(retryInteraction, pressedScale = 0.97f)
                 .clip(CircleShape)
                 .background(accent)
                 .clickable(
@@ -1213,7 +1213,7 @@ internal fun KanimePaginationFooter(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .manhwaPressSpring(retryInteraction, pressedScale = 0.94f)
+                                    .pressSpring(retryInteraction, pressedScale = 0.94f)
                                     .height(34.dp)
                                     .clip(CircleShape)
                                     .background(accent)
@@ -1281,7 +1281,7 @@ internal fun KanimeFilterBottomSheet(
                 .fillMaxWidth()
                 .heightIn(max = 460.dp)
                 .clipToBounds()
-                .manhwaElasticOverscroll(
+                .elasticOverscroll(
                     scrollableState = scrollState,
                     isHorizontal = false,
                     allowStartStretch = true,

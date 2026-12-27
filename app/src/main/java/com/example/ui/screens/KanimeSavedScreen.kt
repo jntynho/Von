@@ -274,7 +274,7 @@ fun KanimeSavedScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .clipToBounds()
-                        .manhwaElasticOverscroll(
+                        .elasticOverscroll(
                             scrollableState = gridState,
                             isHorizontal = false,
                             allowStartStretch = true,
@@ -354,7 +354,7 @@ fun KanimeSavedScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .manhwaPressSpring(resetInteraction, 0.94f)
+                                .pressSpring(resetInteraction, 0.94f)
                                 .height(KANIME_CHIP_VISUAL_HEIGHT)
                                 .clip(CircleShape)
                                 .background(settingsColors.buttonContainer)
@@ -381,7 +381,7 @@ fun KanimeSavedScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clipToBounds()
-                    .manhwaElasticOverscroll(
+                    .elasticOverscroll(
                         scrollableState = sheetScrollState,
                         isHorizontal = false,
                         allowStartStretch = true,

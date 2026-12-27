@@ -17,7 +17,6 @@ import com.example.util.BoundedTtlCache
  */
 object ReaderPageMetricsCache {
     const val DEFAULT_MANGA_ASPECT_RATIO = 0.707f
-    const val DEFAULT_MANHWA_ASPECT_RATIO = 0.58f
     const val MIN_ASPECT_RATIO = 0.05f
     const val MAX_ASPECT_RATIO = 10f
     const val MAX_READER_TEXTURE_DIMENSION = 4096
@@ -57,7 +56,7 @@ object ReaderPageMetricsCache {
 }
 
 /**
- * Bounded lookahead Coil prefetcher for E-Kentai & Manhwa readers.
+ * Bounded lookahead Coil prefetcher for E-Kentai reader.
  * Respects process memory pressure and records decoded dimensions into [ReaderPageMetricsCache].
  */
 object ReaderPrefetchHelper {

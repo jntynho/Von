@@ -223,7 +223,7 @@ internal fun SceneDetailsHeroSection(
         label = "scene_details_hero_aspect_ratio"
     )
 
-    val applyHeroStageFrame = useStageCardsStyle && (keepStageCardWhilePlaying || !isThisHeroOccupied)
+    val applyHeroStageFrame = if (isThisHeroOccupied) keepStageCardWhilePlaying else useStageCardsStyle
     val heroHorizontalInset by animateDpAsState(
         targetValue = if (applyHeroStageFrame) 16.dp else 0.dp,
         animationSpec = AppMotion.DefaultDpSpec,
@@ -1935,7 +1935,7 @@ internal fun SceneDetailsTagsSection(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .manhwaPressSpring(
+                                    .pressSpring(
                                         interactionSource = tagInteraction,
                                         pressedScale = 0.94f
                                     )
@@ -2001,7 +2001,7 @@ internal fun SceneDetailsTagsSection(
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
-                                .manhwaPressSpring(
+                                .pressSpring(
                                     interactionSource = toggleInteraction,
                                     pressedScale = 0.92f
                                 )

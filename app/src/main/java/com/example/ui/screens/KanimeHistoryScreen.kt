@@ -351,7 +351,7 @@ fun KanimeHistoryScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .clipToBounds()
-                            .manhwaElasticOverscroll(
+                            .elasticOverscroll(
                                 scrollableState = listState,
                                 isHorizontal = false,
                                 allowStartStretch = true,
@@ -391,7 +391,7 @@ fun KanimeHistoryScreen(
                                     ) {
                                         Row(
                                             modifier = Modifier
-                                                .manhwaPressSpring(clearInteraction, 0.94f)
+                                                .pressSpring(clearInteraction, 0.94f)
                                                 .clip(CircleShape)
                                                 .background(settingsColors.cardContainer)
                                                 .indication(clearInteraction, LocalIndication.current)
@@ -527,7 +527,7 @@ fun KanimeHistoryScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .manhwaPressSpring(resetInteraction, 0.94f)
+                                .pressSpring(resetInteraction, 0.94f)
                                 .height(KANIME_CHIP_VISUAL_HEIGHT)
                                 .clip(CircleShape)
                                 .background(settingsColors.buttonContainer)
@@ -554,7 +554,7 @@ fun KanimeHistoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clipToBounds()
-                    .manhwaElasticOverscroll(
+                    .elasticOverscroll(
                         scrollableState = sheetScrollState,
                         isHorizontal = false,
                         allowStartStretch = true,
@@ -729,7 +729,7 @@ private fun KanimeHistoryRow(
         ) {
             Box(
                 modifier = Modifier
-                    .manhwaPressSpring(removeInteraction, 0.90f)
+                    .pressSpring(removeInteraction, 0.90f)
                     .size(32.dp)
                     .clip(CircleShape)
                     .background(colors.buttonContainer)

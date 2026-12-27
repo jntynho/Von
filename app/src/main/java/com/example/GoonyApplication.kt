@@ -47,7 +47,6 @@ class GoonyApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         StashDbApiService.initialize(this)
-        com.example.network.ManhwaReadScraper.initialize(this)
         com.example.network.torrent.Xxxclub.initialize(this)
         com.example.util.CentralCacheRegistry.registerClearable {
             com.example.ui.components.StudioLogoContrastAnalyzer.clearMemoryCache()
@@ -91,7 +90,6 @@ class GoonyApplication : Application(), ImageLoaderFactory {
                 NotificationSyncScheduler.ensurePeriodicSyncScheduled(this@GoonyApplication)
                 com.example.downloads.DownloadNotificationHelper.ensureChannelCreated(this@GoonyApplication)
                 com.example.downloads.DownloadQueueController.recoverInterruptedDownloadsOnLaunch(this@GoonyApplication)
-                com.example.downloads.ManhwaDownloadManager.initialize(this@GoonyApplication)
                 com.example.downloads.EKentaiDownloadManager.initialize(this@GoonyApplication)
             }
         }

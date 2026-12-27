@@ -193,12 +193,6 @@ fun buildRadialSecondaryDestinations(
         labelRes = R.string.nav_ekentai,
         targetScreen = ScreenState.EKentai,
         iconRole = AppIconRole.EKENTAI
-    ),
-    RadialNavDestination(
-        id = "manhwa",
-        labelRes = R.string.nav_manhwa,
-        targetScreen = ScreenState.Manhwa,
-        iconRole = AppIconRole.BOOK_OPEN
     )
 )
 

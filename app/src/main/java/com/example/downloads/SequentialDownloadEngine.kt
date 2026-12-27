@@ -501,6 +501,10 @@ class SequentialDownloadEngine(
                     .filter { it.isNotEmpty() }
                     .distinct()
                 val studios = listOfNotNull(scene.studioName?.trim()?.takeIf { it.isNotEmpty() })
+                val isVrScene = Xxxclub.detectVrScene(
+                    studioNames = listOfNotNull(scene.studioName, scene.parentStudioName),
+                    tagNames = effectiveScene.tagNames
+                )
                 val parsedDate = StashDbApiService.parseDateToMillis(scene.date)
 
                 Xxxclub.search(
@@ -508,7 +512,8 @@ class SequentialDownloadEngine(
                     actors = performers,
                     studios = studios,
                     assignedDateMs = parsedDate,
-                    context = context.applicationContext
+                    context = context.applicationContext,
+                    isVr = isVrScene
                 )?.takeIf { it.hasResult }
             }
         } ?: return null

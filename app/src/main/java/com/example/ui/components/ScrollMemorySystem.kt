@@ -58,13 +58,6 @@ class ScrollPositionStore(
             key.startsWith("pawchive_") ||
             key.startsWith("pawchive_saved_") ||
             key.startsWith("kanime_main_") ||
-            key.startsWith("manhwa_client_browse") ||
-            key.startsWith("manhwa_catalog_grid_") ||
-            key.startsWith("manhwa_saved_") ||
-            key.startsWith("manhwa_downloads_") ||
-            key.startsWith("manhwa_sort_") ||
-            key.startsWith("manhwa_active_filters_") ||
-            key.startsWith("manhwa_daily_top_") ||
             key.startsWith("notifications_") ||
             key.startsWith("settings_")
     }

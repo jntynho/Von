@@ -381,7 +381,7 @@ fun EKentaiSavedScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalEdgeFadeMask(favCatRowState)
-                        .manhwaElasticOverscroll(
+                        .elasticOverscroll(
                             scrollableState = favCatRowState,
                             isHorizontal = true
                         )
@@ -395,7 +395,7 @@ fun EKentaiSavedScreen(
                         Row(
                             modifier = Modifier
                                 .height(36.dp)
-                                .manhwaPressSpring(interactionSource = accountInteraction, pressedScale = 0.94f)
+                                .pressSpring(interactionSource = accountInteraction, pressedScale = 0.94f)
                                 .clip(CircleShape)
                                 .background(settingsColors.buttonContainer)
                                 .clickable(
@@ -440,7 +440,7 @@ fun EKentaiSavedScreen(
                         Box(
                             modifier = Modifier
                                 .height(36.dp)
-                                .manhwaPressSpring(interactionSource = allInteraction, pressedScale = 0.94f)
+                                .pressSpring(interactionSource = allInteraction, pressedScale = 0.94f)
                                 .clip(CircleShape)
                                 .background(allBg)
                                 .clickable(
@@ -481,7 +481,7 @@ fun EKentaiSavedScreen(
                         Row(
                             modifier = Modifier
                                 .height(36.dp)
-                                .manhwaPressSpring(interactionSource = catInteraction, pressedScale = 0.94f)
+                                .pressSpring(interactionSource = catInteraction, pressedScale = 0.94f)
                                 .animateContentSize(
                                     animationSpec = spring(
                                         dampingRatio = 0.78f,
@@ -688,7 +688,7 @@ fun EKentaiSavedScreen(
                                     state = gridState,
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .manhwaElasticOverscroll(
+                                        .elasticOverscroll(
                                             scrollableState = gridState,
                                             isHorizontal = false,
                                             allowStartStretch = false,

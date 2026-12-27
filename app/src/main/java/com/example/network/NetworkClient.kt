@@ -218,7 +218,6 @@ object NetworkClient {
             val host = original.url.host
             val effectiveUa = original.header("User-Agent")
                 ?: when {
-                    host.contains("manhwaread", ignoreCase = true) -> ManhwaReadScraper.effectiveUserAgent()
                     host.contains("e-hentai", ignoreCase = true) ||
                         host.contains("exhentai", ignoreCase = true) ||
                         host.contains("ehgt.org", ignoreCase = true) ||
@@ -334,10 +333,6 @@ object NetworkClient {
                 if (original.header("Referer") == null) {
                     requestBuilder.header("Referer", "https://pawchive.pw/")
                 }
-            } else if (host.contains("manhwaread", ignoreCase = true)) {
-                if (original.header("Referer") == null) {
-                    requestBuilder.header("Referer", "https://manhwaread.com/")
-                }
             } else if (host.contains("e-hentai", ignoreCase = true) ||
                 host.contains("exhentai", ignoreCase = true) ||
                 host.contains("ehgt.org", ignoreCase = true) ||
@@ -364,15 +359,6 @@ object NetworkClient {
                 if (looksLikeImageResponse && PhotosetErrorImageDetector.isKnownErrorUrl(finalUrl)) {
                     response.close()
                     throw java.io.IOException("Image host returned deleted or error placeholder URL")
-                }
-            }
-            if ((response.code == 403 || response.code == 503) &&
-                isImageRequest &&
-                host.contains("manhwaread", ignoreCase = true)
-            ) {
-                val webViewImageResponse = ManhwaReadScraper.tryFetchProtectedImageResponse(request, response)
-                if (webViewImageResponse != null) {
-                    return@addInterceptor webViewImageResponse
                 }
             }
             response

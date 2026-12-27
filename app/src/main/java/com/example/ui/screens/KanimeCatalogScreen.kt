@@ -246,7 +246,7 @@ fun KanimeCatalogScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clipToBounds()
-                                    .manhwaElasticOverscroll(
+                                    .elasticOverscroll(
                                         scrollableState = errorGridState,
                                         isHorizontal = false,
                                         allowStartStretch = false,
@@ -295,7 +295,7 @@ fun KanimeCatalogScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clipToBounds()
-                                    .manhwaElasticOverscroll(
+                                    .elasticOverscroll(
                                         scrollableState = gridState,
                                         isHorizontal = false,
                                         allowStartStretch = false,

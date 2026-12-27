@@ -84,6 +84,7 @@ object SceneDetailsCardStylePreferences {
     private const val KEY_KEEP_STAGE_CARD_PLAYING = "scene_details_keep_stage_card_playing"
     private const val KEY_HIDE_PLAY_BUTTON = "scene_details_hide_play_button"
     private const val KEY_TRAILER_CAPTURE_ENABLED = "scene_details_trailer_capture_enabled"
+    private const val KEY_VIPERGIRLS_ENABLED = "scene_details_vipergirls_enabled"
 
     private val _stageCardsEnabled = kotlinx.coroutines.flow.MutableStateFlow(false)
     val stageCardsEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _stageCardsEnabled
@@ -99,6 +100,9 @@ object SceneDetailsCardStylePreferences {
 
     private val _trailerCaptureEnabled = kotlinx.coroutines.flow.MutableStateFlow(false)
     val trailerCaptureEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _trailerCaptureEnabled
+
+    private val _viperGirlsEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
+    val viperGirlsEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _viperGirlsEnabled
 
     @Volatile
     private var hydrated = false
@@ -116,6 +120,7 @@ object SceneDetailsCardStylePreferences {
                 _keepStageCardWhilePlaying.value = prefs.getBoolean(KEY_KEEP_STAGE_CARD_PLAYING, false)
                 _hidePlayButton.value = prefs.getBoolean(KEY_HIDE_PLAY_BUTTON, false)
                 _trailerCaptureEnabled.value = prefs.getBoolean(KEY_TRAILER_CAPTURE_ENABLED, false)
+                _viperGirlsEnabled.value = prefs.getBoolean(KEY_VIPERGIRLS_ENABLED, true)
                 hydrated = true
             }
         }
@@ -172,6 +177,17 @@ object SceneDetailsCardStylePreferences {
             context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_TRAILER_CAPTURE_ENABLED, enabled)
+                .apply()
+        }
+    }
+
+    fun setViperGirlsEnabled(context: Context, enabled: Boolean) {
+        _viperGirlsEnabled.value = enabled
+        hydrated = true
+        runCatching {
+            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_VIPERGIRLS_ENABLED, enabled)
                 .apply()
         }
     }

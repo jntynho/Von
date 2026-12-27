@@ -873,36 +873,6 @@ fun MainAppShell(viewModel: MainViewModel) {
                                                     viewModel = viewModel,
                                                     onBack = { viewModel.navigateBack() }
                                                 )
-                                                is ScreenState.Manhwa -> ManhwaScreen(
-                                                    viewModel = viewModel,
-                                                    onBack = { viewModel.navigateBack() }
-                                                )
-                                                is ScreenState.ManhwaCatalog -> ManhwaCatalogScreen(
-                                                    viewModel = viewModel,
-                                                    order = screen.order,
-                                                    onBack = { viewModel.navigateBack() }
-                                                )
-                                                is ScreenState.ManhwaSeries -> ManhwaSeriesScreen(
-                                                    viewModel = viewModel,
-                                                    item = screen.item,
-                                                    onBack = { viewModel.navigateBack() }
-                                                )
-                                                is ScreenState.ManhwaReader -> ManhwaReaderScreen(
-                                                    viewModel = viewModel,
-                                                    series = screen.series,
-                                                    initialChapter = screen.chapter,
-                                                    chapters = screen.chapters,
-                                                    onBack = { viewModel.navigateBack() },
-                                                    initialPageIndex = screen.initialPageIndex
-                                                )
-                                                is ScreenState.ManhwaSaved -> ManhwaSavedScreen(
-                                                    viewModel = viewModel,
-                                                    onBack = { viewModel.navigateBack() }
-                                                )
-                                                is ScreenState.ManhwaDownloads -> ManhwaDownloadsScreen(
-                                                    viewModel = viewModel,
-                                                    onBack = { viewModel.navigateBack() }
-                                                )
                                                 is ScreenState.EKentai -> EKentaiScreen(
                                                     viewModel = viewModel,
                                                     onBack = { viewModel.navigateBack() }
@@ -1899,8 +1869,7 @@ private fun ScreenState.isRadialArcDestination(): Boolean = when (this) {
     is ScreenState.Kanime,
     is ScreenState.Instagram,
     is ScreenState.Pawchive,
-    is ScreenState.EKentai,
-    is ScreenState.Manhwa -> true
+    is ScreenState.EKentai -> true
     else -> false
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -259,7 +260,7 @@ fun SettingsHeroModePage(
                 GroupedCard(colors = settingsColors) {
                     SettingsRow(
                         title = stringResource(R.string.hero_mode_title),
-                        iconRole = AppIconRole.CAROUSEL,
+                        iconRole = AppIconRole.STAR,
                         trailing = {
                             AppSwitch(
                                 checked = isEnabled,
@@ -482,57 +483,64 @@ fun SettingsHeroModePage(
                     }
                 }
             } else {
-                val lastIdx = filteredCatalogs.lastIndex
-                itemsIndexed(
-                    items = filteredCatalogs,
-                    key = { _, option -> option.id },
-                    contentType = { _, _ -> "hero_catalog_row" }
-                ) { index, option ->
-                    val shape = when {
-                        lastIdx == 0 -> singleCardShape
-                        index == 0 -> topCardShape
-                        index == lastIdx -> bottomCardShape
-                        else -> middleCardShape
-                    }
-                    val isSelected = option.id in selectedSet
-                    Column(
+                item(key = "hero_catalogs_card", contentType = "hero_catalogs_card") {
+                    val catalogListState = rememberLazyListState()
+                    val lastIdx = filteredCatalogs.lastIndex
+                    GroupedCard(
+                        colors = settingsColors,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(shape)
-                            .background(settingsColors.cardContainer)
+                            .testTag("hero_catalogs_card")
                     ) {
-                        SettingsRow(
-                            title = option.displayTitle,
-                            trailing = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(settingsColors.buttonContainer)
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text(
-                                            text = option.badge,
-                                            color = settingsColors.textSecondary,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1
-                                        )
-                                    }
-                                    SettingsRadioIndicator(
-                                        selected = isSelected,
-                                        colors = settingsColors
+                        LazyColumn(
+                            state = catalogListState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 340.dp)
+                                .testTag("hero_catalogs_inner_list")
+                        ) {
+                            itemsIndexed(
+                                items = filteredCatalogs,
+                                key = { _, option -> option.id },
+                                contentType = { _, _ -> "hero_catalog_row" }
+                            ) { index, option ->
+                                val isSelected = option.id in selectedSet
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    SettingsRow(
+                                        title = option.displayTitle,
+                                        trailing = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(CircleShape)
+                                                        .background(settingsColors.buttonContainer)
+                                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = option.badge,
+                                                        color = settingsColors.textSecondary,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                SettingsRadioIndicator(
+                                                    selected = isSelected,
+                                                    colors = settingsColors
+                                                )
+                                            }
+                                        },
+                                        onClick = { handleToggleCatalog(option.id) },
+                                        modifier = Modifier.testTag("hero_catalog_row_${option.id}")
                                     )
+                                    if (index < lastIdx) {
+                                        SettingsDivider(colors = settingsColors)
+                                    }
                                 }
-                            },
-                            onClick = { handleToggleCatalog(option.id) },
-                            modifier = Modifier.testTag("hero_catalog_row_${option.id}")
-                        )
-                        if (index < lastIdx) {
-                            SettingsDivider(colors = settingsColors)
+                            }
                         }
                     }
                 }

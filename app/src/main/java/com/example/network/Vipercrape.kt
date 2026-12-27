@@ -340,10 +340,13 @@ object Vipercrape {
 
     fun getCachedPhotosetForScene(
         scene: StashScene,
-        preferOriginalDirect: Boolean = false
+        preferOriginalDirect: Boolean = false,
+        viperGirlsEnabled: Boolean = true
     ): ViperPhotosetResult? {
+        val isJav = StashDbApiService.isJavScene(scene)
+        if (!isJav && !viperGirlsEnabled) return null
         val cached = resultCache[buildCacheKey(scene)] ?: resultCache[scene.id.trim()] ?: return null
-        return if (preferOriginalDirect && StashDbApiService.isJavScene(scene)) {
+        return if (preferOriginalDirect && isJav) {
             applyJavPhotosetQuality(cached, preferOriginalDirect = true)
         } else {
             cached
@@ -386,11 +389,13 @@ object Vipercrape {
 
     suspend fun extractPhotosetForScene(
         scene: StashScene,
-        preferOriginalDirect: Boolean = false
+        preferOriginalDirect: Boolean = false,
+        viperGirlsEnabled: Boolean = true
     ): ViperPhotosetResult? = withContext(Dispatchers.IO) {
+        val isJav = StashDbApiService.isJavScene(scene)
+        if (!isJav && !viperGirlsEnabled) return@withContext null
         val key = buildCacheKey(scene)
         val trimmedId = scene.id.trim()
-        val isJav = StashDbApiService.isJavScene(scene)
         resultCache[key]?.let { cached ->
             return@withContext if (isJav) applyJavPhotosetQuality(cached, preferOriginalDirect) else cached
         }

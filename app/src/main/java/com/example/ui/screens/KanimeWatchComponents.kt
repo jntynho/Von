@@ -323,7 +323,7 @@ internal fun KanimeWatchPlayerStage(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(KANIME_STAGE_PLAY_BUTTON_SIZE)
-                    .manhwaPressSpring(playInteraction, pressedScale = 0.90f)
+                    .pressSpring(playInteraction, pressedScale = 0.90f)
                     .clip(CircleShape)
                     .background(accent.copy(alpha = 0.94f))
                     .border(2.dp, Color.White.copy(alpha = 0.32f), CircleShape)
@@ -442,7 +442,7 @@ internal fun KanimeWatchPlayerStage(
                     ) {
                         Box(
                             modifier = Modifier
-                                .manhwaPressSpring(dismissInteraction, pressedScale = 0.94f)
+                                .pressSpring(dismissInteraction, pressedScale = 0.94f)
                                 .height(KANIME_CHIP_VISUAL_HEIGHT)
                                 .clip(CircleShape)
                                 .background(Color.White.copy(alpha = 0.16f))
@@ -471,7 +471,7 @@ internal fun KanimeWatchPlayerStage(
                     ) {
                         Box(
                             modifier = Modifier
-                                .manhwaPressSpring(retryInteraction, pressedScale = 0.94f)
+                                .pressSpring(retryInteraction, pressedScale = 0.94f)
                                 .height(KANIME_CHIP_VISUAL_HEIGHT)
                                 .clip(CircleShape)
                                 .background(accent)
@@ -578,7 +578,7 @@ internal fun KanimeExpandableSynopsis(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .manhwaPressSpring(interaction, pressedScale = 0.90f)
+                            .pressSpring(interaction, pressedScale = 0.90f)
                             .clickable(
                                 enabled = !isTranslating,
                                 interactionSource = interaction,
@@ -922,7 +922,7 @@ internal fun KanimeGalleryLightboxDialog(
                 ) {
                     Box(
                         modifier = Modifier
-                            .manhwaPressSpring(closeInteraction, pressedScale = 0.90f)
+                            .pressSpring(closeInteraction, pressedScale = 0.90f)
                             .size(38.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.16f))

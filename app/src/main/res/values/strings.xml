@@ -95,7 +95,6 @@
     <string name="kanime_history_cd">Kanime History</string>
     <string name="kanime_saved_cd">Saved Kanime</string>
     <string name="kanime_ekentai_cd">E-Kentai</string>
-    <string name="kanime_manhwa_cd">Manhwa</string>
     <string name="kanime_search_cd">Search Kanime</string>
     <string name="kanime_continue_watching">Continue Watching</string>
     <string name="kanime_popular_spotlight">Most Viewed</string>
@@ -178,19 +177,19 @@
     <string name="nav_bar_style_mochy_title">Mochy Frosted</string>
     <string name="nav_bar_style_mochy_subtitle">Ported frosted pill bar with icon-only tabs, drag lens, and 3D press tilt</string>
     <string name="nav_bar_style_mochy_fixed_note">Uses the exact Mochy-Music frosted pill bar layout, grain tint, hairline border, and stretch-pill physics.</string>
-    <string name="settings_scene_details_dominant_color_title">Dominant Color Background</string>
+    <string name="settings_scene_details_dominant_color_title">Adaptive Color</string>
     <string name="settings_scene_details_dominant_color_subtitle">Use a color extracted from the scene cover for Scene Details and its top header</string>
-    <string name="settings_scene_details_stage_cards_title">Stage-Style Cards</string>
+    <string name="settings_scene_details_stage_cards_title">Stage Cards</string>
     <string name="settings_scene_details_stage_cards_subtitle">Style Scene Details cards like the Kentai Tap to Play card over the dominant background</string>
     <string name="settings_scene_details_dominant_source_title">Color Source</string>
     <string name="settings_scene_details_dominant_source_subtitle">Choose where to extract the dominant color from</string>
     <string name="settings_scene_details_dominant_source_poster">Poster</string>
     <string name="settings_scene_details_dominant_source_studio_logo">Studio Logo</string>
-    <string name="settings_scene_details_keep_card_playing_title">Keep Card Frame While Playing</string>
+    <string name="settings_scene_details_keep_card_playing_title">Framed Player</string>
     <string name="settings_scene_details_keep_card_playing_subtitle">Keep the rounded hero card frame fixed even during inline video playback</string>
-    <string name="settings_scene_details_dominant_play_button_title">Dominant Color Play Button</string>
+    <string name="settings_scene_details_dominant_play_button_title">Adaptive Play Icon</string>
     <string name="settings_scene_details_dominant_play_button_subtitle">Tint the Scene Details play button with the extracted dominant color</string>
-    <string name="settings_scene_details_hide_play_button_title">Hide Play Button</string>
+    <string name="settings_scene_details_hide_play_button_title">Hide Play Icon</string>
     <string name="settings_scene_details_hide_play_button_subtitle">Hide the play button overlay in Scene Details; tap the cover to play</string>
     <string name="scene_details_tags_expand">More</string>
     <string name="scene_details_tags_collapse">Less</string>
@@ -554,7 +553,6 @@
     <string name="nav_instagram">Instagram</string>
     <string name="nav_pawchive">Pawchive</string>
     <string name="nav_ekentai">E-Kentai</string>
-    <string name="nav_manhwa">Manhwa</string>
     <string name="add_actor_title">Add Actor</string>
     <string name="add_actor_subtitle">Save a new actor profile to your directory</string>
     <string name="add_actor_name_placeholder">Actor Name</string>
@@ -576,7 +574,9 @@
     <string name="directory_sheet_cancel">Cancel</string>
     <string name="directory_sheet_save">Save</string>
     <string name="settings_accent_card_badges_title">Accent Card Badges</string>
-    <string name="settings_scene_details_trailer_capture_title">Trailer Capture</string>
+    <string name="settings_scene_details_trailer_capture_title">Trailer Preview</string>
+    <string name="settings_scene_details_vipergirls_title">ViperGirls</string>
+    <string name="settings_scene_details_hq_jav_photoset_title">HD JAV Photos</string>
     <string name="add_scene_stream_mode_stream">Stream</string>
     <string name="add_scene_stream_mode_part">Part</string>
     <string name="add_scene_part_1_placeholder">Part 1</string>
@@ -586,4 +586,5 @@
     <string name="add_scene_part_helper">Paste supported links in order — durations combine into a single continuous playback timeline.</string>
     <string name="settings_integrations_torrent_search_section">Torrent Search</string>
     <string name="settings_integrations_smart_month_day_search_title">Smart Date Search (Beta)</string>
+    <string name="settings_integrations_vr_category_search_title">VR Category Search (Beta)</string>
 </resources>

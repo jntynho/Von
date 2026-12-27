@@ -298,7 +298,7 @@ fun EKentaiDownloadsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(42.dp)
-                            .manhwaPressSpring(interactionSource = clearInteraction, pressedScale = 0.96f)
+                            .pressSpring(interactionSource = clearInteraction, pressedScale = 0.96f)
                             .clip(CircleShape)
                             .background(settingsColors.danger.copy(alpha = if (settingsColors.isLight) 0.11f else 0.15f))
                             .clickable(
@@ -364,7 +364,7 @@ fun EKentaiDownloadsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .manhwaElasticOverscroll(
+                        .elasticOverscroll(
                             scrollableState = listState,
                             isHorizontal = false,
                             allowStartStretch = true,
@@ -798,7 +798,7 @@ private fun EKentaiDownloadStatusButton(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .manhwaPressSpring(interactionSource = buttonInteraction, pressedScale = 0.90f)
+            .pressSpring(interactionSource = buttonInteraction, pressedScale = 0.90f)
             .clip(CircleShape)
             .clickable(
                 interactionSource = buttonInteraction,

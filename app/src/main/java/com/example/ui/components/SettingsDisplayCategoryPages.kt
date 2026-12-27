@@ -182,7 +182,7 @@ fun SettingsDisplayThemeColorsPage(
                         val isHeroOn = heroModeEnabled && heroCatalogCount >= com.example.data.util.HeroModePolicy.MIN_CATALOGUES
                         SettingsRow(
                             title = stringResource(id = R.string.hero_mode_title),
-                            iconRole = AppIconRole.CAROUSEL,
+                            iconRole = AppIconRole.STAR,
                             trailing = {
                                 SettingsValueChevron(
                                     value = stringResource(
@@ -201,7 +201,7 @@ fun SettingsDisplayThemeColorsPage(
                     if (onOpenSceneDetails != null) {
                         SettingsRow(
                             title = "Scene Details",
-                            iconRole = AppIconRole.MOVIE,
+                            iconRole = AppIconRole.VIDEOCAM,
                             trailing = { SettingsNavigationChevron() },
                             onClick = onOpenSceneDetails,
                             modifier = Modifier.testTag("settings_display_scene_details_row")
@@ -426,6 +426,8 @@ fun SettingsDisplaySceneDetailsPage(
         .collectAsStateWithLifecycle()
     val trailerCaptureEnabled by SceneDetailsCardStylePreferences.trailerCaptureEnabled
         .collectAsStateWithLifecycle()
+    val viperGirlsEnabled by SceneDetailsCardStylePreferences.viperGirlsEnabled
+        .collectAsStateWithLifecycle()
 
     val sourceOptions = DominantColorSource.entries
     val posterLabel = stringResource(id = R.string.settings_scene_details_dominant_source_poster)
@@ -445,7 +447,7 @@ fun SettingsDisplaySceneDetailsPage(
         verticalArrangement = Arrangement.spacedBy(SettingsTokens.GroupSpacing)
     ) {
         Column {
-            SettingsSectionHeader(text = "Cover & Badges")
+            SettingsSectionHeader(text = "Player & Layout")
             GroupedCard(colors = settingsColors) {
                 SettingsRow(
                     title = stringResource(id = R.string.settings_scene_details_hide_play_button_title),
@@ -481,6 +483,28 @@ fun SettingsDisplaySceneDetailsPage(
                         SceneDetailsCardStylePreferences.setStageCardsEnabled(context, !stageCardsEnabled)
                     },
                     modifier = Modifier.testTag("settings_scene_details_stage_cards_row")
+                )
+
+                SettingsDivider(colors = settingsColors)
+
+                SettingsRow(
+                    title = stringResource(id = R.string.settings_scene_details_keep_card_playing_title),
+                    trailing = {
+                        AppSwitch(
+                            checked = keepStageCardWhilePlaying,
+                            onCheckedChange = { next ->
+                                SceneDetailsCardStylePreferences.setKeepStageCardWhilePlaying(context, next)
+                            },
+                            modifier = Modifier.testTag("scene_details_keep_card_playing_switch")
+                        )
+                    },
+                    onClick = {
+                        SceneDetailsCardStylePreferences.setKeepStageCardWhilePlaying(
+                            context,
+                            !keepStageCardWhilePlaying
+                        )
+                    },
+                    modifier = Modifier.testTag("settings_scene_details_keep_card_playing_row")
                 )
 
                 SettingsDivider(colors = settingsColors)
@@ -556,37 +580,35 @@ fun SettingsDisplaySceneDetailsPage(
                                 }
                             )
                         }
-
-                        SettingsDivider(colors = settingsColors)
-                        SettingsRow(
-                            title = stringResource(id = R.string.settings_scene_details_keep_card_playing_title),
-                            trailing = {
-                                AppSwitch(
-                                    checked = keepStageCardWhilePlaying,
-                                    onCheckedChange = { next ->
-                                        SceneDetailsCardStylePreferences.setKeepStageCardWhilePlaying(context, next)
-                                    },
-                                    modifier = Modifier.testTag("scene_details_keep_card_playing_switch")
-                                )
-                            },
-                            onClick = {
-                                SceneDetailsCardStylePreferences.setKeepStageCardWhilePlaying(
-                                    context,
-                                    !keepStageCardWhilePlaying
-                                )
-                            },
-                            modifier = Modifier.testTag("settings_scene_details_keep_card_playing_row")
-                        )
                     }
                 }
             }
         }
 
         Column {
-            SettingsSectionHeader(text = "Photoset & Gallery")
-            GroupedCard {
+            SettingsSectionHeader(text = "Photosets")
+            GroupedCard(colors = settingsColors) {
                 SettingsRow(
-                    title = "High Quality JAV Photoset",
+                    title = stringResource(id = R.string.settings_scene_details_vipergirls_title),
+                    trailing = {
+                        AppSwitch(
+                            checked = viperGirlsEnabled,
+                            onCheckedChange = { next ->
+                                SceneDetailsCardStylePreferences.setViperGirlsEnabled(context, next)
+                            },
+                            modifier = Modifier.testTag("scene_details_vipergirls_switch")
+                        )
+                    },
+                    onClick = {
+                        SceneDetailsCardStylePreferences.setViperGirlsEnabled(context, !viperGirlsEnabled)
+                    },
+                    modifier = Modifier.testTag("settings_scene_details_vipergirls_row")
+                )
+
+                SettingsDivider(colors = settingsColors)
+
+                SettingsRow(
+                    title = stringResource(id = R.string.settings_scene_details_hq_jav_photoset_title),
                     trailing = {
                         AppSwitch(
                             checked = highQualityJavPhotoset,
@@ -594,7 +616,8 @@ fun SettingsDisplaySceneDetailsPage(
                             modifier = Modifier.testTag("high_quality_jav_photoset_switch")
                         )
                     },
-                    onClick = { onHighQualityJavPhotosetChange(!highQualityJavPhotoset) }
+                    onClick = { onHighQualityJavPhotosetChange(!highQualityJavPhotoset) },
+                    modifier = Modifier.testTag("settings_scene_details_hq_jav_photoset_row")
                 )
             }
         }

@@ -335,19 +335,6 @@ fun KanimeScreen(
                                 modifier = Modifier.size(iconSize)
                             )
                         }
-
-                        HeaderActionIconButton(
-                            onClick = { viewModel.navigateTo(ScreenState.Manhwa) },
-                            openIconSize = 22.dp,
-                            modifier = Modifier.testTag("kanime_manhwa_button")
-                        ) { iconSize, _ ->
-                            Icon(
-                                imageVector = appIcon(AppIconRole.BOOK_OPEN),
-                                contentDescription = stringResource(R.string.kanime_manhwa_cd),
-                                tint = palette.textPrimary,
-                                modifier = Modifier.size(iconSize)
-                            )
-                        }
                     }
 
                     HeaderActionIconButton(
@@ -404,7 +391,7 @@ fun KanimeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalEdgeFadeMask(sortRowState)
-                    .manhwaElasticOverscroll(scrollableState = sortRowState, isHorizontal = true)
+                    .elasticOverscroll(scrollableState = sortRowState, isHorizontal = true)
                     .testTag("kanime_sort_pills_row"),
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -456,7 +443,7 @@ fun KanimeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalEdgeFadeMask(activeRowState)
-                        .manhwaElasticOverscroll(scrollableState = activeRowState, isHorizontal = true)
+                        .elasticOverscroll(scrollableState = activeRowState, isHorizontal = true)
                         .testTag("kanime_active_filters_row"),
                     contentPadding = PaddingValues(horizontal = KANIME_GRID_HORIZONTAL_PADDING),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -522,7 +509,7 @@ fun KanimeScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .manhwaPressSpring(resetInteraction, pressedScale = 0.94f)
+                                    .pressSpring(resetInteraction, pressedScale = 0.94f)
                                     .height(32.dp)
                                     .clip(CircleShape)
                                     .background(settingsColors.buttonContainer)
@@ -670,7 +657,7 @@ fun KanimeScreen(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .clipToBounds()
-                                        .manhwaElasticOverscroll(
+                                        .elasticOverscroll(
                                             scrollableState = errorGridState,
                                             isHorizontal = false,
                                             allowStartStretch = false,
@@ -744,7 +731,7 @@ fun KanimeScreen(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .clipToBounds()
-                                        .manhwaElasticOverscroll(
+                                        .elasticOverscroll(
                                             scrollableState = gridState,
                                             isHorizontal = false,
                                             allowStartStretch = false,
@@ -1033,7 +1020,7 @@ private fun KanimeCatalogSectionHeader(
             ) {
                 Box(
                     modifier = Modifier
-                        .manhwaPressSpring(interaction, pressedScale = 0.94f)
+                        .pressSpring(interaction, pressedScale = 0.94f)
                         .clip(CircleShape)
                         .indication(interaction, LocalIndication.current)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1084,7 +1071,7 @@ private fun KanimeContinueWatchingSection(
             state = rowState,
             modifier = Modifier
                 .fillMaxWidth()
-                .manhwaElasticOverscroll(scrollableState = rowState, isHorizontal = true),
+                .elasticOverscroll(scrollableState = rowState, isHorizontal = true),
             horizontalArrangement = Arrangement.spacedBy(KANIME_ROW_ITEM_SPACING)
         ) {
             itemsIndexed(items, key = { _, it -> "cw_${it.id}" }) { idx, entry ->
@@ -1098,7 +1085,7 @@ private fun KanimeContinueWatchingSection(
                             fadeOutSpec = AppMotion.DefaultFloatSpec,
                             placementSpec = AppMotion.DefaultIntOffsetSpec
                         )
-                        .manhwaPressSpring(interaction, pressedScale = 0.97f)
+                        .pressSpring(interaction, pressedScale = 0.97f)
                         .clip(KANIME_COMPACT_CARD_SHAPE)
                         .background(settingsColors.cardContainer)
                         .cardEdgeEffect(
@@ -1244,7 +1231,7 @@ private fun KanimePopularSpotlightSection(
                     val rowState = rememberLazyListState()
                     LazyRow(
                         state = rowState,
-                        modifier = Modifier.manhwaElasticOverscroll(scrollableState = rowState, isHorizontal = true),
+                        modifier = Modifier.elasticOverscroll(scrollableState = rowState, isHorizontal = true),
                         horizontalArrangement = Arrangement.spacedBy(KANIME_ROW_ITEM_SPACING)
                     ) {
                         itemsIndexed(

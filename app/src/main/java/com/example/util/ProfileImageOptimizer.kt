@@ -128,7 +128,6 @@ object ProfileImageOptimizer {
             host == "coomer.st" || host.endsWith(".coomer.st") -> "https://coomer.st/"
             host == "kemono.cr" || host.endsWith(".kemono.cr") -> "https://kemono.cr/"
             host.endsWith(".pixhost.to") || host == "pixhost.to" -> "https://pixhost.to/"
-            host == "manhwaread.com" || host.endsWith(".manhwaread.com") -> "https://manhwaread.com/"
             host.endsWith(".onlyfans.com") || host == "onlyfans.com" -> "https://onlyfans.com/"
             host.endsWith(".imagebam.com") || host == "imagebam.com" -> "https://www.imagebam.com/"
             host.endsWith(".imgbox.com") || host == "imgbox.com" -> "https://imgbox.com/"
