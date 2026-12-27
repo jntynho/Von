@@ -52,6 +52,8 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
+import coil.imageLoader
+import coil.memory.MemoryCache
 import com.example.data.TestDefaults
 import com.example.network.PornhubProfileSort
 import com.example.network.PornhubScraper
@@ -75,6 +77,7 @@ import com.example.ui.components.applyActorZoomAndPan
 import com.example.ui.components.AppSwitch
 import com.example.ui.components.isAppLightTheme
 import com.example.ui.components.rememberSettingsColors
+import com.example.ui.components.rememberSharedShimmerPhaseProvider
 import com.example.ui.components.sharedShimmerBackground
 import com.example.ui.theme.LocalAccentColor
 import com.example.ui.theme.appScaffoldContainerColor
@@ -154,7 +157,7 @@ fun ActorScreen(
         }
         "${sourcePrefix}_${performer.id.trim()}_${cleanDisplayName.lowercase()}"
     }
-    val scrollKey = remember(actorCacheKey) { "actor_screen_grid_$actorCacheKey" }
+    val baseScrollKey = remember(actorCacheKey) { "actor_screen_grid_$actorCacheKey" }
 
     var customEditedActorId by rememberSaveable(actorCacheKey) { mutableStateOf<String?>(null) }
 
@@ -177,6 +180,9 @@ fun ActorScreen(
     var isSearchExpanded by rememberSaveable(actorCacheKey) { mutableStateOf(studioSearchQuery.isNotEmpty()) }
     val effectiveCacheKey = remember(actorCacheKey, debouncedStudioQuery) {
         if (debouncedStudioQuery.isBlank()) actorCacheKey else "${actorCacheKey}__q_${debouncedStudioQuery.lowercase()}"
+    }
+    val scrollKey = remember(baseScrollKey, debouncedStudioQuery) {
+        if (debouncedStudioQuery.isBlank()) baseScrollKey else "${baseScrollKey}__q_${debouncedStudioQuery.lowercase()}"
     }
     val baseCache = remember(actorCacheKey) { viewModel.getActorScreenCache(actorCacheKey) }
     val initialCache = remember(effectiveCacheKey) { viewModel.getActorScreenCache(effectiveCacheKey) }
@@ -239,10 +245,10 @@ fun ActorScreen(
         viewModel.buildStudioFilterSignature(settings)
     }
 
-    var rawScenes by remember(actorCacheKey) {
+    var rawScenes by remember(effectiveCacheKey) {
         mutableStateOf(initialCache?.let { it.rawScenes.ifEmpty { it.scenes } } ?: emptyList())
     }
-    var scenes by remember(actorCacheKey) {
+    var scenes by remember(effectiveCacheKey) {
         mutableStateOf(
             (initialCache?.let { it.rawScenes.ifEmpty { it.scenes } } ?: emptyList()).filterNot { scene ->
                 viewModel.isStudioBlocked(scene.studioId, scene.studioName, settings) ||
@@ -251,16 +257,19 @@ fun ActorScreen(
             }
         )
     }
-    var isLoading by remember(actorCacheKey) {
+    var hasResolvedAnyData by remember(effectiveCacheKey) {
+        mutableStateOf(initialCache != null && (initialCache.hasLoadedSuccessfully || initialCache.scenes.isNotEmpty()))
+    }
+    var isLoading by remember(effectiveCacheKey) {
         mutableStateOf(initialCache == null || (!initialCache.hasLoadedSuccessfully && scenes.isEmpty()))
     }
-    var isLoadingMore by remember(actorCacheKey) { mutableStateOf(false) }
-    var isFetchingPage by remember(actorCacheKey) { mutableStateOf(false) }
+    var isLoadingMore by remember(effectiveCacheKey) { mutableStateOf(false) }
+    var isFetchingPage by remember(effectiveCacheKey) { mutableStateOf(false) }
     var activeLoadJob by remember(actorCacheKey) { mutableStateOf<Job?>(null) }
     var activeRequestToken by remember(actorCacheKey) { mutableIntStateOf(0) }
-    var currentPage by remember(actorCacheKey) { mutableIntStateOf(initialCache?.currentPage ?: 1) }
-    var canLoadMore by remember(actorCacheKey) { mutableStateOf(initialCache?.canLoadMore ?: false) }
-    var errorMessage by remember(actorCacheKey) { mutableStateOf<String?>(null) }
+    var currentPage by remember(effectiveCacheKey) { mutableIntStateOf(initialCache?.currentPage ?: 1) }
+    var canLoadMore by remember(effectiveCacheKey) { mutableStateOf(initialCache?.canLoadMore ?: false) }
+    var errorMessage by remember(effectiveCacheKey) { mutableStateOf<String?>(null) }
     var resolvedAvatarUrl by remember(actorCacheKey) { mutableStateOf<String?>(null) }
     var isResolvingAvatar by remember(actorCacheKey) { mutableStateOf(false) }
 
@@ -358,6 +367,7 @@ fun ActorScreen(
                 if (!append && accumulated.isEmpty()) {
                     errorMessage = "No scenes found for $effectiveDisplayName"
                 }
+                hasResolvedAnyData = true
 
                 viewModel.putActorScreenCache(
                     effectiveCacheKey,
@@ -505,6 +515,7 @@ fun ActorScreen(
 
                         rawScenes = accumulatedRawScenes
                         scenes = accumulatedScenes
+                        hasResolvedAnyData = true
                         currentPage = pageToFetch
                         lastRequestedNextPage = pageToFetch
                         canLoadMore = updatedCanLoadMore
@@ -597,6 +608,7 @@ fun ActorScreen(
                 if (!appendFailed && lastRequestedNextPage > currentPage) {
                     lastRequestedNextPage = currentPage
                 }
+                hasResolvedAnyData = true
                 isLoading = false
                 isLoadingMore = false
                 isFetchingPage = false
@@ -614,7 +626,7 @@ fun ActorScreen(
     }
 
     LaunchedEffect(
-        actorCacheKey,
+        effectiveCacheKey,
         currentStudioFilterSignature,
         effectiveHideStashCompilations,
         currentStashCompilationSignature
@@ -628,11 +640,18 @@ fun ActorScreen(
             }
             if (filtered != scenes) {
                 scenes = filtered
+                viewModel.getActorScreenCache(effectiveCacheKey)?.let { cached ->
+                    viewModel.putActorScreenCache(
+                        effectiveCacheKey,
+                        cached.copy(
+                            scenes = filtered,
+                            rawScenes = if (filtered.size == base.size) emptyList() else base
+                        )
+                    )
+                }
             }
         }
     }
-
-    val transitionSettledState = com.example.ui.components.LocalScreenTransitionSettledState.current
 
     LaunchedEffect(
         effectiveCacheKey,
@@ -665,6 +684,7 @@ fun ActorScreen(
             isFetchingPage = false
             isLoadingMore = false
             isLoading = false
+            hasResolvedAnyData = true
             errorMessage = null
             val baseRaw = latestCache.rawScenes.ifEmpty { latestCache.scenes }
             rawScenes = baseRaw
@@ -679,7 +699,6 @@ fun ActorScreen(
                 performerLinks = latestCache.performerLinks
             }
         } else {
-            com.example.ui.components.awaitScreenTransitionSettled(transitionSettledState)
             triggerReload()
         }
     }
@@ -720,7 +739,6 @@ fun ActorScreen(
         if (cachedLinks != null) {
             applyResolvedLinks(lookupId, cachedLinks)
         } else if (performerLinks == null) {
-            com.example.ui.components.awaitScreenTransitionSettled(transitionSettledState)
             val apiKey = if (isJavStash) {
                 settings.javstashApiKey.ifBlank { TestDefaults.JAVSTASH_KEY }
             } else {
@@ -804,16 +822,8 @@ fun ActorScreen(
         viewModel = viewModel,
         itemCount = displayedScenes.size + 1,
         isLoading = isLoading,
-        isSearchActive = studioSearchQuery.isNotBlank(),
-        resetKey = listOf(
-            currentSort,
-            settings.blockMalePerformers,
-            effectiveHideCompilations,
-            effectiveHideStashCompilations,
-            effectiveHideVr,
-            effectiveHideUpcoming,
-            currentStudioFilterSignature
-        )
+        isSearchActive = studioSearchQuery.trim() != debouncedStudioQuery,
+        resetKey = currentSort
     )
 
     LaunchedEffect(gridState.isScrollInProgress) {
@@ -886,7 +896,6 @@ fun ActorScreen(
     }
     LaunchedEffect(actorCacheKey, cleanDisplayName, isJavStash, isPornhubMode, immediateAvatarUrl) {
         if (!isPornhubMode && immediateAvatarUrl.isNullOrBlank() && cleanDisplayName.isNotBlank()) {
-            com.example.ui.components.awaitScreenTransitionSettled(transitionSettledState)
             isResolvingAvatar = true
             try {
                 val apiKey = if (isJavStash) {
@@ -1050,12 +1059,30 @@ fun ActorScreen(
             )
         }
     ) { paddingValues ->
-        when {
-            !isLoading && displayedScenes.isEmpty() -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
+        val showInitialSkeletons = isLoading && displayedScenes.isEmpty() && (!hasResolvedAnyData || scenes.isEmpty())
+        val showEmptyState = !isLoading && displayedScenes.isEmpty()
+        val gridShimmerPhaseProvider = rememberSharedShimmerPhaseProvider(
+            active = showInitialSkeletons || isLoadingMore
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("actor_scenes_grid"),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 120.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item(
+                    key = "profile_header",
+                    span = { GridItemSpan(maxLineSpan) }
                 ) {
                     ActorProfileHeader(
                         displayName = effectiveDisplayName,
@@ -1070,151 +1097,127 @@ fun ActorScreen(
                         onHeartClick = onToggleFavoriteActor,
                         performerLinks = visiblePerformerLinks,
                         onLinkClick = onOpenPerformerLink,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, top = 8.dp)
+                        stableKey = actorCacheKey,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(start = 28.dp, end = 28.dp, top = 48.dp, bottom = 96.dp),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = if (studioSearchQuery.isNotBlank()) {
-                                    if (isPornhubMode) {
-                                        "No scenes found for \"$studioSearchQuery\""
-                                    } else {
-                                        "No scenes found for studio \"$studioSearchQuery\""
-                                    }
-                                } else {
-                                    errorMessage ?: "No scenes found for $effectiveDisplayName"
-                                },
-                                color = palette.textPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
+                }
+
+                when {
+                    showInitialSkeletons -> {
+                        items(8, key = { "init_skel_$it" }) { idx ->
+                            CompactCatalogLinkCardSkeleton(
+                                isJavStash = isJavStash,
+                                cardIndex = idx,
+                                staggerIndex = idx,
+                                phaseProvider = gridShimmerPhaseProvider,
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            if (studioSearchQuery.isNotBlank()) {
-                                TextButton(onClick = { studioSearchQuery = "" }) {
-                                    Text(
-                                        text = if (isPornhubMode) "Clear Search" else "Clear Studio Filter",
-                                        color = accent,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            } else {
-                                TextButton(
-                                    onClick = { triggerReload() }
+                        }
+                    }
+
+                    showEmptyState -> {
+                        item(
+                            key = "empty_state",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 14.dp, top = 48.dp, bottom = 64.dp),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text("Retry", color = accent, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (studioSearchQuery.isNotBlank()) {
+                                            if (isPornhubMode) {
+                                                "No scenes found for \"$studioSearchQuery\""
+                                            } else {
+                                                "No scenes found for studio \"$studioSearchQuery\""
+                                            }
+                                        } else {
+                                            errorMessage ?: "No scenes found for $effectiveDisplayName"
+                                        },
+                                        color = palette.textPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    if (studioSearchQuery.isNotBlank()) {
+                                        TextButton(onClick = { studioSearchQuery = "" }) {
+                                            Text(
+                                                text = if (isPornhubMode) "Clear Search" else "Clear Studio Filter",
+                                                color = accent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    } else {
+                                        TextButton(
+                                            onClick = { triggerReload() }
+                                        ) {
+                                            Text("Retry", color = accent, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        items(displayedScenes, key = { it.id }) { scene ->
+                            CompactCatalogLinkCard(
+                                scene = scene,
+                                onActorClick = { perf ->
+                                    if (perf != null && !perf.id.equals(performer.id, ignoreCase = true) && !perf.name.equals(performer.name, ignoreCase = true)) {
+                                        viewModel.openHomeCatalogActor(scene, perf)
+                                    }
+                                },
+                                onStudioClick = {
+                                    viewModel.openHomeCatalogStudio(scene)
+                                },
+                                onCardClick = {
+                                    viewModel.navigateTo(ScreenState.StashSceneDetails(scene))
+                                },
+                                onRequestPornhubCoverRefresh = viewModel::requestPornhubCoverRefresh,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        if (isLoadingMore) {
+                            item(
+                                key = "loading_more_footer",
+                                span = { GridItemSpan(maxLineSpan) }
+                            ) {
+                                PaginationLoadingMoreBanner(
+                                    modifier = Modifier.testTag("actor_loading_more_indicator")
+                                )
+                            }
+
+                            items(2, key = { "more_skel_$it" }) { idx ->
+                                CompactCatalogLinkCardSkeleton(
+                                    isJavStash = isJavStash,
+                                    cardIndex = idx,
+                                    staggerIndex = idx,
+                                    phaseProvider = gridShimmerPhaseProvider,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                         }
                     }
                 }
             }
 
-            else -> {
-                Box(
+            if (isLoading && !showInitialSkeletons) {
+                LinearProgressIndicator(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                ) {
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("actor_scenes_grid"),
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 120.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        item(
-                            key = "profile_header",
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            ActorProfileHeader(
-                                displayName = effectiveDisplayName,
-                                avatarUrl = effectiveAvatarUrl,
-                                isResolvingAvatar = isResolvingAvatar,
-                                posX = effectivePosX,
-                                posY = effectivePosY,
-                                zoom = effectiveZoom,
-                                isFavorited = isFavorited,
-                                onAvatarClick = { if (matchedActorEntity != null) showEditDialog = true },
-                                onAvatarLongClick = { showAvatarPreview = true },
-                                onHeartClick = onToggleFavoriteActor,
-                                performerLinks = visiblePerformerLinks,
-                                onLinkClick = onOpenPerformerLink,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        if (isLoading && displayedScenes.isEmpty()) {
-                            items(8, key = { "init_skel_$it" }) {
-                                CompactCatalogLinkCardSkeleton(
-                                    isJavStash = isJavStash,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        } else {
-                            items(displayedScenes, key = { it.id }) { scene ->
-                                CompactCatalogLinkCard(
-                                    scene = scene,
-                                    onActorClick = { perf ->
-                                        if (perf != null && !perf.id.equals(performer.id, ignoreCase = true) && !perf.name.equals(performer.name, ignoreCase = true)) {
-                                            viewModel.openHomeCatalogActor(scene, perf)
-                                        }
-                                    },
-                                    onStudioClick = {
-                                        viewModel.openHomeCatalogStudio(scene)
-                                    },
-                                    onCardClick = {
-                                        viewModel.navigateTo(ScreenState.StashSceneDetails(scene))
-                                    },
-                                    onRequestPornhubCoverRefresh = viewModel::requestPornhubCoverRefresh,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            if (isLoadingMore) {
-                                item(
-                                    key = "loading_more_footer_$currentPage",
-                                    span = { GridItemSpan(maxLineSpan) }
-                                ) {
-                                    PaginationLoadingMoreBanner(
-                                        modifier = Modifier.testTag("actor_loading_more_indicator")
-                                    )
-                                }
-
-                                items(2, key = { "more_skel_${currentPage}_$it" }) {
-                                    CompactCatalogLinkCardSkeleton(
-                                        isJavStash = isJavStash,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (isLoading && displayedScenes.isNotEmpty()) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .align(Alignment.TopCenter),
-                            color = accent,
-                            trackColor = accent.copy(alpha = 0.16f)
-                        )
-                    }
-                }
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .align(Alignment.TopCenter),
+                    color = accent,
+                    trackColor = accent.copy(alpha = 0.16f)
+                )
             }
         }
     }
@@ -1450,7 +1453,8 @@ internal fun ActorProfileHeader(
     modifier: Modifier = Modifier,
     onAvatarLongClick: () -> Unit = {},
     performerLinks: List<StashPerformerLink> = emptyList(),
-    onLinkClick: (StashPerformerLink) -> Unit = {}
+    onLinkClick: (StashPerformerLink) -> Unit = {},
+    stableKey: String = displayName
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -1497,15 +1501,19 @@ internal fun ActorProfileHeader(
                             memoryKeySuffix = "256"
                         )
                     }
+                    val isAvatarInMemCache = remember(context, actorDisplay.request.memoryCacheKey) {
+                        val key = actorDisplay.request.memoryCacheKey
+                        key != null && context.imageLoader.memoryCache?.get(key) != null
+                    }
                     val painter = rememberAsyncImagePainter(model = actorDisplay.request)
                     val painterState = painter.state
                     val isPainterLoading = painterState is AsyncImagePainter.State.Loading
                     val isPainterError = painterState is AsyncImagePainter.State.Error
                     val isPainterSuccess = painterState is AsyncImagePainter.State.Success
-                    val wasCacheHit = (painterState as? AsyncImagePainter.State.Success)
+                    val wasCacheHit = isAvatarInMemCache || (painterState as? AsyncImagePainter.State.Success)
                         ?.result?.dataSource == coil.decode.DataSource.MEMORY_CACHE
                     val avatarReveal = com.example.ui.components.rememberSceneCoverRevealState(
-                        isImageLoaded = isPainterSuccess,
+                        isImageLoaded = isPainterSuccess || isAvatarInMemCache,
                         isImageError = isPainterError,
                         wasMemoryCacheHit = wasCacheHit,
                         label = "actor_avatar_reveal"
@@ -1582,7 +1590,7 @@ internal fun ActorProfileHeader(
                 StashDbApiService.filterSupportedSocialLinks(performerLinks)
             }
             val hasPerformerLinks = filteredLinks.isNotEmpty()
-            var stableLinks by remember(displayName) { mutableStateOf(filteredLinks) }
+            var stableLinks by remember(stableKey) { mutableStateOf(filteredLinks) }
             if (hasPerformerLinks) {
                 stableLinks = filteredLinks
             }
@@ -1651,7 +1659,7 @@ internal fun ActorProfileHeader(
                             links = stableLinks,
                             edgeColor = palette.bg,
                             onLinkClick = onLinkClick,
-                            scrollResetKey = displayName,
+                            scrollResetKey = stableKey,
                             modifier = Modifier.padding(top = 6.dp)
                         )
                     }

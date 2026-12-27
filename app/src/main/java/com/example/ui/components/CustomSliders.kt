@@ -145,6 +145,7 @@ fun SmoothFluidSlider(
     trackHeight: Dp = 10.dp,
     thumbDiameter: Dp = 22.dp,
     expandedThumbDiameter: Dp = 26.dp,
+    sliderHeight: Dp = 44.dp,
     thumbOnlyDrag: Boolean = true,
     testTag: String? = null
 ) {
@@ -172,7 +173,7 @@ fun SmoothFluidSlider(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(sliderHeight)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.CenterStart
     ) {

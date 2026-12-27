@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
+import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import com.example.R
 import com.example.data.TestDefaults
@@ -78,6 +80,7 @@ import com.example.ui.components.StudioLogoBackgroundDialog
 import com.example.ui.components.isAppLightTheme
 import com.example.ui.components.rememberResolvedStudioCircleBackground
 import com.example.ui.components.rememberSettingsColors
+import com.example.ui.components.rememberSharedShimmerPhaseProvider
 import com.example.ui.components.sharedShimmerBackground
 import com.example.ui.theme.LocalAccentColor
 import com.example.ui.theme.appScaffoldContainerColor
@@ -125,7 +128,7 @@ fun StudioScreen(
     val allStudios by viewModel.allStudios.collectAsStateWithLifecycle()
     val displayStudioTitle = studioName.trim().ifBlank { "Studio" }
 
-    val effectiveIsJavStash = remember(isJavStash, allStudios, studioId, studioName) {
+    val effectiveIsJavStash = remember(isJavStash, studioId, studioName) {
         if (isJavStash) {
             true
         } else {
@@ -171,7 +174,7 @@ fun StudioScreen(
     val screenKey = remember(studioId, studioName, effectiveIsJavStash) {
         "${if (effectiveIsJavStash) "jav" else "stash"}_${studioId.orEmpty().trim()}_${studioName.trim().lowercase()}"
     }
-    val scrollKey = remember(screenKey) { "studio_screen_grid_$screenKey" }
+    val baseScrollKey = remember(screenKey) { "studio_screen_grid_$screenKey" }
 
     var customEditedStudioId by rememberSaveable(screenKey) { mutableStateOf<String?>(null) }
 
@@ -201,6 +204,9 @@ fun StudioScreen(
     var isSearchExpanded by rememberSaveable(screenKey) { mutableStateOf(performerSearchQuery.isNotEmpty()) }
     val effectiveCacheKey = remember(screenKey, debouncedPerformerQuery) {
         if (debouncedPerformerQuery.isBlank()) screenKey else "${screenKey}__q_${debouncedPerformerQuery.lowercase()}"
+    }
+    val scrollKey = remember(baseScrollKey, debouncedPerformerQuery) {
+        if (debouncedPerformerQuery.isBlank()) baseScrollKey else "${baseScrollKey}__q_${debouncedPerformerQuery.lowercase()}"
     }
     val baseCache = remember(screenKey) { viewModel.getStudioScreenCache(screenKey) }
     val initialCache = remember(effectiveCacheKey) { viewModel.getStudioScreenCache(effectiveCacheKey) }
@@ -268,10 +274,10 @@ fun StudioScreen(
         }
     }
 
-    var rawScenes by remember(screenKey) {
+    var rawScenes by remember(effectiveCacheKey) {
         mutableStateOf(initialCache?.let { it.rawScenes.ifEmpty { it.scenes } } ?: emptyList())
     }
-    var scenes by remember(screenKey) {
+    var scenes by remember(effectiveCacheKey) {
         mutableStateOf(
             (initialCache?.let { it.rawScenes.ifEmpty { it.scenes } } ?: emptyList()).filterNot { scene ->
                 viewModel.isStudioBlocked(scene.studioId, scene.studioName, settings) ||
@@ -280,16 +286,19 @@ fun StudioScreen(
             }
         )
     }
-    var isLoading by remember(screenKey) {
+    var hasResolvedAnyData by remember(effectiveCacheKey) {
+        mutableStateOf(initialCache != null && (initialCache.hasLoadedSuccessfully || initialCache.scenes.isNotEmpty()))
+    }
+    var isLoading by remember(effectiveCacheKey) {
         mutableStateOf(initialCache == null || (!initialCache.hasLoadedSuccessfully && scenes.isEmpty()))
     }
-    var isLoadingMore by remember(screenKey) { mutableStateOf(false) }
-    var isFetchingPage by remember(screenKey) { mutableStateOf(false) }
+    var isLoadingMore by remember(effectiveCacheKey) { mutableStateOf(false) }
+    var isFetchingPage by remember(effectiveCacheKey) { mutableStateOf(false) }
     var activeLoadJob by remember(screenKey) { mutableStateOf<Job?>(null) }
     var activeRequestToken by remember(screenKey) { mutableIntStateOf(0) }
-    var currentPage by remember(screenKey) { mutableIntStateOf(initialCache?.currentPage ?: 1) }
-    var canLoadMore by remember(screenKey) { mutableStateOf(initialCache?.canLoadMore ?: false) }
-    var errorMessage by remember(screenKey) { mutableStateOf<String?>(null) }
+    var currentPage by remember(effectiveCacheKey) { mutableIntStateOf(initialCache?.currentPage ?: 1) }
+    var canLoadMore by remember(effectiveCacheKey) { mutableStateOf(initialCache?.canLoadMore ?: false) }
+    var errorMessage by remember(effectiveCacheKey) { mutableStateOf<String?>(null) }
     var resolvedLogoUrl by remember(screenKey) { mutableStateOf<String?>(null) }
     var isResolvingLogo by remember(screenKey) { mutableStateOf(false) }
 
@@ -440,6 +449,7 @@ fun StudioScreen(
                             (pageToFetch * 24 < queryResult.count || rawSize >= 24)
                         rawScenes = accumulatedRawScenes
                         scenes = accumulatedScenes
+                        hasResolvedAnyData = true
                         currentPage = pageToFetch
                         lastRequestedNextPage = pageToFetch
                         canLoadMore = updatedCanLoadMore
@@ -534,6 +544,7 @@ fun StudioScreen(
                 if (!appendFailed && lastRequestedNextPage > currentPage) {
                     lastRequestedNextPage = currentPage
                 }
+                hasResolvedAnyData = true
                 isLoading = false
                 isLoadingMore = false
                 isFetchingPage = false
@@ -550,10 +561,8 @@ fun StudioScreen(
         }
     }
 
-    val transitionSettledState = com.example.ui.components.LocalScreenTransitionSettledState.current
-
     LaunchedEffect(
-        screenKey,
+        effectiveCacheKey,
         currentStudioFilterSignature,
         effectiveHideStashCompilations,
         currentStashCompilationSignature
@@ -567,6 +576,15 @@ fun StudioScreen(
             }
             if (filtered != scenes) {
                 scenes = filtered
+                viewModel.getStudioScreenCache(effectiveCacheKey)?.let { cached ->
+                    viewModel.putStudioScreenCache(
+                        effectiveCacheKey,
+                        cached.copy(
+                            scenes = filtered,
+                            rawScenes = if (filtered.size == base.size) emptyList() else base
+                        )
+                    )
+                }
             }
         }
     }
@@ -602,6 +620,7 @@ fun StudioScreen(
             isFetchingPage = false
             isLoadingMore = false
             isLoading = false
+            hasResolvedAnyData = true
             errorMessage = null
             val baseRaw = latestCache.rawScenes.ifEmpty { latestCache.scenes }
             rawScenes = baseRaw
@@ -624,7 +643,6 @@ fun StudioScreen(
                 subStudiosList = latestCache.subStudios
             }
         } else {
-            com.example.ui.components.awaitScreenTransitionSettled(transitionSettledState)
             triggerReload()
         }
     }
@@ -669,7 +687,6 @@ fun StudioScreen(
         if (cachedDetail != null) {
             applyResolvedStudioHierarchy(cachedDetail)
         } else if (parentStudioName == null && subStudiosList.isEmpty()) {
-            com.example.ui.components.awaitScreenTransitionSettled(transitionSettledState)
             val apiKey = if (effectiveIsJavStash) {
                 settings.javstashApiKey.ifBlank { TestDefaults.JAVSTASH_KEY }
             } else {
@@ -742,16 +759,8 @@ fun StudioScreen(
         viewModel = viewModel,
         itemCount = displayedScenes.size + 1,
         isLoading = isLoading,
-        isSearchActive = performerSearchQuery.isNotBlank(),
-        resetKey = listOf(
-            currentSort,
-            settings.blockMalePerformers,
-            effectiveHideCompilations,
-            effectiveHideStashCompilations,
-            effectiveHideVr,
-            effectiveHideUpcoming,
-            currentStudioFilterSignature
-        )
+        isSearchActive = performerSearchQuery.trim() != debouncedPerformerQuery,
+        resetKey = currentSort
     )
 
     LaunchedEffect(gridState.isScrollInProgress) {
@@ -837,7 +846,6 @@ fun StudioScreen(
 
     LaunchedEffect(screenKey, displayStudioTitle, effectiveIsJavStash, immediateLogoUrl) {
         if (immediateLogoUrl.isNullOrBlank() && displayStudioTitle.isNotBlank()) {
-            com.example.ui.components.awaitScreenTransitionSettled(transitionSettledState)
             isResolvingLogo = true
             try {
                 val apiKey = if (effectiveIsJavStash) {
@@ -1014,12 +1022,30 @@ fun StudioScreen(
             )
         }
     ) { paddingValues ->
-        when {
-            !isLoading && displayedScenes.isEmpty() -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
+        val showInitialSkeletons = isLoading && displayedScenes.isEmpty() && (!hasResolvedAnyData || scenes.isEmpty())
+        val showEmptyState = !isLoading && displayedScenes.isEmpty()
+        val gridShimmerPhaseProvider = rememberSharedShimmerPhaseProvider(
+            active = showInitialSkeletons || isLoadingMore
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("studio_scenes_grid"),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 120.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item(
+                    key = "profile_header",
+                    span = { GridItemSpan(maxLineSpan) }
                 ) {
                     StudioProfileHeader(
                         displayName = effectiveStudioTitle,
@@ -1067,178 +1093,121 @@ fun StudioScreen(
                             )
                         },
                         onHeartClick = onToggleFavoriteStudio,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, top = 8.dp)
+                        stableKey = screenKey,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(start = 28.dp, end = 28.dp, top = 48.dp, bottom = 96.dp),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = if (performerSearchQuery.isNotBlank()) {
-                                    "No scenes found for performer \"$performerSearchQuery\""
-                                } else {
-                                    errorMessage ?: "No scenes found for $effectiveStudioTitle"
-                                },
-                                color = palette.textPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
+                }
+
+                when {
+                    showInitialSkeletons -> {
+                        items(8, key = { "init_skel_$it" }) { idx ->
+                            CompactCatalogLinkCardSkeleton(
+                                isJavStash = effectiveIsJavStash,
+                                cardIndex = idx,
+                                staggerIndex = idx,
+                                phaseProvider = gridShimmerPhaseProvider,
+                                modifier = Modifier.fillMaxWidth()
                             )
-                            if (performerSearchQuery.isNotBlank()) {
-                                TextButton(onClick = { performerSearchQuery = "" }) {
-                                    Text("Clear Performer Filter", color = accent, fontWeight = FontWeight.Bold)
-                                }
-                            } else {
-                                TextButton(
-                                    onClick = { triggerReload() }
+                        }
+                    }
+
+                    showEmptyState -> {
+                        item(
+                            key = "empty_state",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 14.dp, top = 48.dp, bottom = 64.dp),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text("Retry", color = accent, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (performerSearchQuery.isNotBlank()) {
+                                            "No scenes found for performer \"$performerSearchQuery\""
+                                        } else {
+                                            errorMessage ?: "No scenes found for $effectiveStudioTitle"
+                                        },
+                                        color = palette.textPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    if (performerSearchQuery.isNotBlank()) {
+                                        TextButton(onClick = { performerSearchQuery = "" }) {
+                                            Text("Clear Performer Filter", color = accent, fontWeight = FontWeight.Bold)
+                                        }
+                                    } else {
+                                        TextButton(
+                                            onClick = { triggerReload() }
+                                        ) {
+                                            Text("Retry", color = accent, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
                                 }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        items(displayedScenes, key = { it.id }) { scene ->
+                            CompactCatalogLinkCard(
+                                scene = scene,
+                                onActorClick = { perf ->
+                                    viewModel.openHomeCatalogActor(scene, perf)
+                                },
+                                onStudioClick = {
+                                    if (!scene.studioName.isNullOrBlank() &&
+                                        !scene.studioName.equals(effectiveStudioTitle, ignoreCase = true) &&
+                                        !scene.studioName.equals(studioName, ignoreCase = true)
+                                    ) {
+                                        viewModel.openHomeCatalogStudio(scene)
+                                    }
+                                },
+                                onCardClick = {
+                                    viewModel.navigateTo(ScreenState.StashSceneDetails(scene))
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        if (isLoadingMore) {
+                            item(
+                                key = "loading_more_footer",
+                                span = { GridItemSpan(maxLineSpan) }
+                            ) {
+                                PaginationLoadingMoreBanner(
+                                    modifier = Modifier.testTag("studio_loading_more_indicator")
+                                )
+                            }
+
+                            items(2, key = { "more_skel_$it" }) { idx ->
+                                CompactCatalogLinkCardSkeleton(
+                                    isJavStash = effectiveIsJavStash,
+                                    cardIndex = idx,
+                                    staggerIndex = idx,
+                                    phaseProvider = gridShimmerPhaseProvider,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                             }
                         }
                     }
                 }
             }
 
-            else -> {
-                Box(
+            if (isLoading && !showInitialSkeletons) {
+                LinearProgressIndicator(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                ) {
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("studio_scenes_grid"),
-                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 120.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        item(
-                            key = "profile_header",
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            StudioProfileHeader(
-                                displayName = effectiveStudioTitle,
-                                logoUrl = effectiveLogoUrl,
-                                logoBgColor = studioBgColor,
-                                isResolvingLogo = isResolvingLogo,
-                                isFavorited = isFavorited,
-                                parentStudioName = if (isStashOrJavHierarchyEligible) parentStudioName else null,
-                                subStudiosCount = if (isStashOrJavHierarchyEligible) visibleSubStudios.size else 0,
-                                onParentStudioClick = {
-                                    val pName = parentStudioName?.trim().orEmpty()
-                                    if (pName.isNotEmpty()) {
-                                        viewModel.navigateTo(
-                                            ScreenState.HomeStudio(
-                                                studioId = parentStudioId,
-                                                studioName = pName,
-                                                isJavStash = effectiveIsJavStash
-                                            )
-                                        )
-                                    }
-                                },
-                                onSubStudiosClick = {
-                                    if (visibleSubStudios.isNotEmpty()) {
-                                        viewModel.navigateTo(
-                                            ScreenState.SubStudios(
-                                                parentStudioId = resolvedStudioId.ifBlank { studioId },
-                                                parentStudioName = effectiveStudioTitle,
-                                                isJavStash = effectiveIsJavStash,
-                                                preloadedSubStudios = visibleSubStudios
-                                            )
-                                        )
-                                    }
-                                },
-                                onLogoClick = { showBlockConfirmDialog = true },
-                                onLogoLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showLogoPreview = true
-                                },
-                                onNameLongClick = {
-                                    com.example.ui.components.copyProfileNameToClipboard(
-                                        context = context,
-                                        haptic = haptic,
-                                        label = "Studio Name",
-                                        rawName = effectiveStudioTitle
-                                    )
-                                },
-                                onHeartClick = onToggleFavoriteStudio,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        if (isLoading && displayedScenes.isEmpty()) {
-                            items(8, key = { "init_skel_$it" }) {
-                                CompactCatalogLinkCardSkeleton(
-                                    isJavStash = effectiveIsJavStash,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        } else {
-                            items(displayedScenes, key = { it.id }) { scene ->
-                                CompactCatalogLinkCard(
-                                    scene = scene,
-                                    onActorClick = { perf ->
-                                        viewModel.openHomeCatalogActor(scene, perf)
-                                    },
-                                    onStudioClick = {
-                                        if (!scene.studioName.isNullOrBlank() &&
-                                            !scene.studioName.equals(effectiveStudioTitle, ignoreCase = true) &&
-                                            !scene.studioName.equals(studioName, ignoreCase = true)
-                                        ) {
-                                            viewModel.openHomeCatalogStudio(scene)
-                                        }
-                                    },
-                                    onCardClick = {
-                                        viewModel.navigateTo(ScreenState.StashSceneDetails(scene))
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            if (isLoadingMore) {
-                                item(
-                                    key = "loading_more_footer_$currentPage",
-                                    span = { GridItemSpan(maxLineSpan) }
-                                ) {
-                                    PaginationLoadingMoreBanner(
-                                        modifier = Modifier.testTag("studio_loading_more_indicator")
-                                    )
-                                }
-
-                                items(2, key = { "more_skel_${currentPage}_$it" }) {
-                                    CompactCatalogLinkCardSkeleton(
-                                        isJavStash = effectiveIsJavStash,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (isLoading && displayedScenes.isNotEmpty()) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .align(Alignment.TopCenter),
-                            color = accent,
-                            trackColor = accent.copy(alpha = 0.16f)
-                        )
-                    }
-                }
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .align(Alignment.TopCenter),
+                    color = accent,
+                    trackColor = accent.copy(alpha = 0.16f)
+                )
             }
         }
     }
@@ -1524,7 +1493,8 @@ internal fun StudioProfileHeader(
     onLogoLongClick: () -> Unit,
     onNameLongClick: () -> Unit,
     onHeartClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    stableKey: String = displayName
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -1573,15 +1543,19 @@ internal fun StudioProfileHeader(
                                 .crossfade(false)
                                 .build()
                         }
+                        val isLogoInMemCache = remember(context, imageRequest.memoryCacheKey) {
+                            val key = imageRequest.memoryCacheKey
+                            key != null && context.imageLoader.memoryCache?.get(key) != null
+                        }
                         val painter = rememberAsyncImagePainter(model = imageRequest)
                         val painterState = painter.state
                         val isPainterLoading = painterState is AsyncImagePainter.State.Loading
                         val isPainterError = painterState is AsyncImagePainter.State.Error
                         val isPainterSuccess = painterState is AsyncImagePainter.State.Success
-                        val wasCacheHit = (painterState as? AsyncImagePainter.State.Success)
+                        val wasCacheHit = isLogoInMemCache || (painterState as? AsyncImagePainter.State.Success)
                             ?.result?.dataSource == coil.decode.DataSource.MEMORY_CACHE
                         val logoReveal = com.example.ui.components.rememberSceneCoverRevealState(
-                            isImageLoaded = isPainterSuccess,
+                            isImageLoaded = isPainterSuccess || isLogoInMemCache,
                             isImageError = isPainterError,
                             wasMemoryCacheHit = wasCacheHit,
                             label = "studio_logo_reveal"
@@ -1689,11 +1663,11 @@ internal fun StudioProfileHeader(
             val cleanParentName = parentStudioName?.trim().orEmpty()
             val hasParentStudio = cleanParentName.isNotEmpty()
             val hasSubStudios = subStudiosCount > 0
-            var stableParentName by remember(displayName) { mutableStateOf(cleanParentName) }
+            var stableParentName by remember(stableKey) { mutableStateOf(cleanParentName) }
             if (cleanParentName.isNotEmpty()) {
                 stableParentName = cleanParentName
             }
-            var stableSubStudiosCount by remember(displayName) { mutableIntStateOf(subStudiosCount) }
+            var stableSubStudiosCount by remember(stableKey) { mutableIntStateOf(subStudiosCount) }
             if (subStudiosCount > 0) {
                 stableSubStudiosCount = subStudiosCount
             }
@@ -1711,8 +1685,7 @@ internal fun StudioProfileHeader(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(fixedInfoHeight)
-                    .clipToBounds(),
+                    .heightIn(min = fixedInfoHeight),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Column(
@@ -1748,7 +1721,7 @@ internal fun StudioProfileHeader(
                             fontSize = 20.sp,
                             lineHeight = 23.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = if (hasParentStudio && hasSubStudios) 1 else 2,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

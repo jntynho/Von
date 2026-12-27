@@ -733,7 +733,7 @@ class HideCompilationFilterTest {
     }
 
     @Test
-    fun settingsFilterSection_keywordEditorSupportsAddDuplicateErrorRemoveEmptyAndReset() {
+    fun settingsFilterSection_keywordEditorSupportsAddDuplicateErrorAndRemoveToEmpty() {
         val keywordsState = androidx.compose.runtime.mutableStateOf(CompilationFilterPolicy.DEFAULT_KEYWORDS)
         composeTestRule.setContent {
             GVJVaultTheme {
@@ -754,9 +754,6 @@ class HideCompilationFilterTest {
                         onRemoveCompilationKeyword = { kw ->
                             keywordsState.value = CompilationFilterPolicy.removeKeyword(keywordsState.value, kw)
                         },
-                        onResetCompilationKeywords = {
-                            keywordsState.value = CompilationFilterPolicy.DEFAULT_KEYWORDS
-                        },
                         blockedStudioNames = emptyList(),
                         onUnblockStudio = {},
                         onClearAll = {}
@@ -775,7 +772,7 @@ class HideCompilationFilterTest {
         composeTestRule.onNodeWithTag("add_compilation_keyword_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("compilation_keyword_chip_Anthology").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("reset_compilation_keywords_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reset_compilation_keywords_button").assertDoesNotExist()
 
         // Reject duplicate with inline error
         composeTestRule.onNodeWithTag("compilation_keyword_input").performTextInput("  anthology ")
@@ -791,12 +788,6 @@ class HideCompilationFilterTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("compilation_keywords_empty_state").assertIsDisplayed()
         assertEquals(emptyList<String>(), keywordsState.value)
-
-        // Reset restores defaults and hides reset button
-        composeTestRule.onNodeWithTag("reset_compilation_keywords_button").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(CompilationFilterPolicy.DEFAULT_KEYWORDS, keywordsState.value)
-        composeTestRule.onNodeWithTag("compilation_keyword_chip_Best Of").assertIsDisplayed()
         composeTestRule.onNodeWithTag("reset_compilation_keywords_button").assertDoesNotExist()
     }
 

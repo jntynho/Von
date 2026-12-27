@@ -1,24 +1,17 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
+import com.example.ui.theme.LocalVaultPalette
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -29,8 +22,8 @@ data class SceneCoverRevealState(
 
 /**
  * Unified GPU-friendly cover reveal state providing smooth fade + subtle zoom-in settle
- * from the shimmer placeholder. Starts from 0f using [Animatable] so images always animate
- * cleanly on reveal — even when served instantaneously from Coil's memory cache.
+ * from the shimmer placeholder on network/disk decode, while snapping immediately at alpha=1f
+ * when already cached in memory so Back/scroll transitions never flash skeletons.
  */
 @Composable
 fun rememberSceneCoverRevealState(
@@ -40,23 +33,22 @@ fun rememberSceneCoverRevealState(
     @Suppress("UNUSED_PARAMETER") label: String = "scene_cover_reveal"
 ): SceneCoverRevealState {
     val isVisible = isImageLoaded && !isImageError
-    val startScale = if (wasMemoryCacheHit) 0.975f else 0.962f
-    val alphaAnim = remember { Animatable(0f) }
-    val scaleAnim = remember { Animatable(startScale) }
+    val startScale = if (wasMemoryCacheHit) 1f else 0.962f
+    val initialVisible = isVisible && wasMemoryCacheHit
+    val alphaAnim = remember { Animatable(if (initialVisible) 1f else 0f) }
+    val scaleAnim = remember { Animatable(if (initialVisible) 1f else startScale) }
 
-    LaunchedEffect(isVisible) {
+    LaunchedEffect(isVisible, wasMemoryCacheHit) {
         if (isVisible) {
-            val spec = if (wasMemoryCacheHit) {
-                tween<Float>(
-                    durationMillis = AppMotion.DefaultDurationMs.coerceAtMost(280),
-                    easing = AppMotion.SmoothEaseOut
-                )
+            if (wasMemoryCacheHit) {
+                alphaAnim.snapTo(1f)
+                scaleAnim.snapTo(1f)
             } else {
-                AppMotion.DefaultFloatSpec
-            }
-            coroutineScope {
-                launch { alphaAnim.animateTo(1f, animationSpec = spec) }
-                launch { scaleAnim.animateTo(1f, animationSpec = spec) }
+                val spec = AppMotion.DefaultFloatSpec
+                coroutineScope {
+                    launch { alphaAnim.animateTo(1f, animationSpec = spec) }
+                    launch { scaleAnim.animateTo(1f, animationSpec = spec) }
+                }
             }
         } else {
             alphaAnim.snapTo(0f)
@@ -68,8 +60,8 @@ fun rememberSceneCoverRevealState(
 
 /**
  * State-backed reveal alpha so callers can read [State.value] strictly inside `Modifier.graphicsLayer`
- * without recomposing surrounding card/row trees on animation frames. Always animates from 0f -> 1f
- * even on memory-cache hits.
+ * without recomposing surrounding card/row trees on animation frames. Shows immediately on
+ * memory-cache hits and animates cleanly for freshly decoded images.
  */
 @Composable
 fun rememberSceneCoverRevealAlphaState(
@@ -79,19 +71,16 @@ fun rememberSceneCoverRevealAlphaState(
     @Suppress("UNUSED_PARAMETER") label: String = "scene_cover_reveal_alpha"
 ): State<Float> {
     val isVisible = isImageLoaded && !isImageError
-    val alphaAnim = remember { Animatable(0f) }
+    val initialVisible = isVisible && wasMemoryCacheHit
+    val alphaAnim = remember { Animatable(if (initialVisible) 1f else 0f) }
 
-    LaunchedEffect(isVisible) {
+    LaunchedEffect(isVisible, wasMemoryCacheHit) {
         if (isVisible) {
-            val spec = if (wasMemoryCacheHit) {
-                tween<Float>(
-                    durationMillis = AppMotion.DefaultDurationMs.coerceAtMost(280),
-                    easing = AppMotion.SmoothEaseOut
-                )
+            if (wasMemoryCacheHit) {
+                alphaAnim.snapTo(1f)
             } else {
-                AppMotion.DefaultFloatSpec
+                alphaAnim.animateTo(1f, animationSpec = AppMotion.DefaultFloatSpec)
             }
-            alphaAnim.animateTo(1f, animationSpec = spec)
         } else {
             alphaAnim.snapTo(0f)
         }
@@ -101,7 +90,7 @@ fun rememberSceneCoverRevealAlphaState(
 
 /**
  * Unified cover reveal alpha that dissolves smoothly over its skeleton shimmer layer,
- * always animating from 0f -> 1f even when the image is already cached in memory.
+ * showing immediately on memory-cache hits to avoid skeleton flashes.
  */
 @Composable
 fun rememberSceneCoverRevealAlpha(
@@ -119,31 +108,21 @@ fun rememberSceneCoverRevealAlpha(
 }
 
 /**
- * Adaptive Skeleton Modifier tuned for Dark, AMOLED, and Light themes
+ * Adaptive Skeleton Modifier synchronized onto the global [SharedShimmerController].
  */
 @Composable
 fun Modifier.adaptiveSkeleton(
     shape: Shape = RoundedCornerShape(8.dp),
     enabled: Boolean = true
 ): Modifier {
-    val cardColor = MaterialTheme.colorScheme.surfaceContainer
-    val skeletonColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val palette = LocalVaultPalette.current
     if (!enabled) {
         return this
             .clip(shape)
-            .background(cardColor)
+            .background(palette.cardBg)
     }
-    val transition = rememberInfiniteTransition(label = "adaptive_skeleton_anim")
-    val alpha by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "skeleton_alpha"
-    )
     return this
         .clip(shape)
-        .background(skeletonColor.copy(alpha = alpha))
+        .background(palette.cardBg)
+        .sharedShimmerBackground(active = true)
 }

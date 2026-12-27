@@ -260,7 +260,7 @@ fun SettingsHeroModePage(
                 GroupedCard(colors = settingsColors) {
                     SettingsRow(
                         title = stringResource(R.string.hero_mode_title),
-                        iconRole = AppIconRole.STAR,
+                        iconRole = AppIconRole.HERO_MODE,
                         trailing = {
                             AppSwitch(
                                 checked = isEnabled,

@@ -248,7 +248,7 @@ fun SettingsNotificationsUnifiedPage(
     isSendingTest: Boolean,
     statusMessage: String,
     monitoredActorsTotal: Int,
-    monitoredActorsCount: Int,
+    @Suppress("UNUSED_PARAMETER") monitoredActorsCount: Int,
     monitoredStudiosCount: Int,
     monitoredWebCataloguesCount: Int,
     sexMexNotificationsEnabled: Boolean,
@@ -293,8 +293,6 @@ fun SettingsNotificationsUnifiedPage(
         )
 
         SettingsNotificationsSourcesPage(
-            monitoredActorsCount = monitoredActorsCount,
-            monitoredStudiosCount = monitoredStudiosCount,
             sexMexNotificationsEnabled = sexMexNotificationsEnabled,
             isSexMexDeleted = isSexMexDeleted,
             pornhubNotificationsEnabled = pornhubNotificationsEnabled,
@@ -417,8 +415,6 @@ fun SettingsNotificationsPermissionsPage(
 
 @Composable
 fun SettingsNotificationsSourcesPage(
-    monitoredActorsCount: Int,
-    monitoredStudiosCount: Int,
     sexMexNotificationsEnabled: Boolean,
     isSexMexDeleted: Boolean,
     pornhubNotificationsEnabled: Boolean,
@@ -443,37 +439,6 @@ fun SettingsNotificationsSourcesPage(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(SettingsTokens.GroupSpacing)
     ) {
-        Column {
-            SettingsSectionHeader(text = "Followed Actors & Studios")
-            GroupedCard {
-                SettingsRow(
-                    title = "Followed Actors",
-                    iconRole = AppIconRole.ACTOR,
-                    trailing = {
-                        Text(
-                            text = "$monitoredActorsCount",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = settingsColors.textSecondary
-                        )
-                    }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    title = "Followed Studios",
-                    iconRole = AppIconRole.STUDIO,
-                    trailing = {
-                        Text(
-                            text = "$monitoredStudiosCount",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = settingsColors.textSecondary
-                        )
-                    }
-                )
-            }
-        }
-
         WebNotificationSourcesSection(
             sexMexEnabled = sexMexNotificationsEnabled,
             isSexMexDeleted = isSexMexDeleted,

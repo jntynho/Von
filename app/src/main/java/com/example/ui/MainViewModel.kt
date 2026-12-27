@@ -370,7 +370,13 @@ sealed class ScreenState {
 
     data class HomeActor(val performer: StashPerformer) : ScreenState() {
         override val canonicalKey: String
-            get() = "secondary:home_actor:${performer.isJavStash}:${performer.id.trim()}:${performer.name.trim().lowercase()}"
+            get() {
+                val cleanName = com.example.data.util.ActorPhotoFraming
+                    .cleanActorNameForLookup(performer.name)
+                    .ifBlank { performer.name.trim() }
+                    .lowercase()
+                return "secondary:home_actor:${performer.isJavStash}:${performer.id.trim()}:$cleanName"
+            }
         override val routePolicy: RoutePolicy = RoutePolicy(
             layer = RouteLayer.SECONDARY,
             ownerTabId = "home",
@@ -1757,9 +1763,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return java.util.Collections.synchronizedMap(lru)
     }
 
-    private val actorScreenCache = synchronizedLruMap<String, ActorScreenCacheEntry>(12)
-    private val studioScreenCache = synchronizedLruMap<String, StudioScreenCacheEntry>(12)
-    private val tagScreenCache = synchronizedLruMap<String, TagScreenCacheEntry>(12)
+    private val actorScreenCache = synchronizedLruMap<String, ActorScreenCacheEntry>(32)
+    private val studioScreenCache = synchronizedLruMap<String, StudioScreenCacheEntry>(32)
+    private val tagScreenCache = synchronizedLruMap<String, TagScreenCacheEntry>(24)
     private val sexMexPerformerCache = synchronizedLruMap<String, SexMexPerformerCacheEntry>(16)
     private val pornhubPerformerCache = synchronizedLruMap<String, PornhubPerformerCacheEntry>(24)
     private val pornhubFeedCache = synchronizedLruMap<String, PornhubFeedCacheEntry>(16)
@@ -3756,20 +3762,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             synchronized(actorScreenCache) {
                 if (actorScreenCache[key] !== entry) return@synchronized
-                if (filtered.isEmpty() && entry.canLoadMore) {
-                    actorScreenCache.remove(key)
-                } else {
-                    val storedRaw = if (filtered.size == baseRaw.size) emptyList() else baseRaw
-                    actorScreenCache[key] = entry.copy(
-                        scenes = filtered,
-                        rawScenes = storedRaw,
-                        blockMalePerformers = currentSettings.blockMalePerformers,
-                        hideStashCompilations = effectiveHideStash,
-                        stashCompilationFilterSignature = if (effectiveHideStash) compilationSig else "0",
-                        hideUpcoming = currentSettings.hideUpcomingJavScenes,
-                        studioFilterSignature = newSignature
-                    )
-                }
+                val keepLoaded = !(filtered.isEmpty() && entry.canLoadMore)
+                val storedRaw = if (filtered.size == baseRaw.size) emptyList() else baseRaw
+                actorScreenCache[key] = entry.copy(
+                    scenes = filtered,
+                    rawScenes = storedRaw,
+                    blockMalePerformers = currentSettings.blockMalePerformers,
+                    hideStashCompilations = effectiveHideStash,
+                    stashCompilationFilterSignature = if (effectiveHideStash) compilationSig else "0",
+                    hideUpcoming = currentSettings.hideUpcomingJavScenes,
+                    studioFilterSignature = newSignature,
+                    hasLoadedSuccessfully = if (keepLoaded) entry.hasLoadedSuccessfully else false
+                )
             }
         }
     }
@@ -3793,20 +3797,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             synchronized(studioScreenCache) {
                 if (studioScreenCache[key] !== entry) return@synchronized
-                if (filtered.isEmpty() && entry.canLoadMore) {
-                    studioScreenCache.remove(key)
-                } else {
-                    val storedRaw = if (filtered.size == baseRaw.size) emptyList() else baseRaw
-                    studioScreenCache[key] = entry.copy(
-                        scenes = filtered,
-                        rawScenes = storedRaw,
-                        blockMalePerformers = currentSettings.blockMalePerformers,
-                        hideStashCompilations = effectiveHideStash,
-                        stashCompilationFilterSignature = if (effectiveHideStash) compilationSig else "0",
-                        hideUpcoming = currentSettings.hideUpcomingJavScenes,
-                        studioFilterSignature = newSignature
-                    )
-                }
+                val keepLoaded = !(filtered.isEmpty() && entry.canLoadMore)
+                val storedRaw = if (filtered.size == baseRaw.size) emptyList() else baseRaw
+                studioScreenCache[key] = entry.copy(
+                    scenes = filtered,
+                    rawScenes = storedRaw,
+                    blockMalePerformers = currentSettings.blockMalePerformers,
+                    hideStashCompilations = effectiveHideStash,
+                    stashCompilationFilterSignature = if (effectiveHideStash) compilationSig else "0",
+                    hideUpcoming = currentSettings.hideUpcomingJavScenes,
+                    studioFilterSignature = newSignature,
+                    hasLoadedSuccessfully = if (keepLoaded) entry.hasLoadedSuccessfully else false
+                )
             }
         }
     }
@@ -3830,20 +3832,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             synchronized(tagScreenCache) {
                 if (tagScreenCache[key] !== entry) return@synchronized
-                if (filtered.isEmpty() && entry.canLoadMore) {
-                    tagScreenCache.remove(key)
-                } else {
-                    val storedRaw = if (filtered.size == baseRaw.size) emptyList() else baseRaw
-                    tagScreenCache[key] = entry.copy(
-                        scenes = filtered,
-                        rawScenes = storedRaw,
-                        blockMalePerformers = currentSettings.blockMalePerformers,
-                        hideStashCompilations = effectiveHideStash,
-                        stashCompilationFilterSignature = if (effectiveHideStash) compilationSig else "0",
-                        hideUpcoming = currentSettings.hideUpcomingJavScenes,
-                        studioFilterSignature = newSignature
-                    )
-                }
+                val keepLoaded = !(filtered.isEmpty() && entry.canLoadMore)
+                val storedRaw = if (filtered.size == baseRaw.size) emptyList() else baseRaw
+                tagScreenCache[key] = entry.copy(
+                    scenes = filtered,
+                    rawScenes = storedRaw,
+                    blockMalePerformers = currentSettings.blockMalePerformers,
+                    hideStashCompilations = effectiveHideStash,
+                    stashCompilationFilterSignature = if (effectiveHideStash) compilationSig else "0",
+                    hideUpcoming = currentSettings.hideUpcomingJavScenes,
+                    studioFilterSignature = newSignature,
+                    hasLoadedSuccessfully = if (keepLoaded) entry.hasLoadedSuccessfully else false
+                )
             }
         }
     }

@@ -32,7 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   stale SaveableStateHolder scroll states.
  */
 class ScrollPositionStore(
-    private val maxCapacity: Int = 300
+    private val maxCapacity: Int = 500
 ) {
     private val lock = Any()
 
@@ -46,6 +46,15 @@ class ScrollPositionStore(
             key.startsWith("home_row_") ||
             key.startsWith("catalog_feed_") ||
             key.startsWith("sub_studios_") ||
+            key.startsWith("actor_screen_grid_") ||
+            key.startsWith("studio_screen_grid_") ||
+            key.startsWith("tag_screen_grid_") ||
+            key.startsWith("scene_details_") ||
+            key.startsWith("scene_details_photoset_") ||
+            key.startsWith("scene_details_performers_") ||
+            key.startsWith("sexmex_performer_") ||
+            key.startsWith("pornhub_performer_") ||
+            key.startsWith("xhamster_performer_") ||
             key.startsWith("saved_") ||
             key.startsWith("history_") ||
             key.startsWith("bookmarks_") ||

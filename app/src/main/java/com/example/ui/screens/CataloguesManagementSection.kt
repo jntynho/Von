@@ -686,24 +686,9 @@ fun CataloguesManagementSection(
     val outerCardShape = RoundedCornerShape(SettingsTokens.CardRadius)
     val opaqueCardRowBg = settingsColors.cardContainer
 
-    // Separate right-to-left expandable Search state & Inline Rank Editor state
+    // Search state & Inline Rank Editor state
     val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
-    var isSearchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var isSearchFocused by remember { mutableStateOf(false) }
-    val searchFocusRequester = remember { FocusRequester() }
-    val searchExpandDurationMs = (com.example.ui.components.AppMotion.DefaultDurationMs * 0.68f)
-        .roundToInt()
-        .coerceIn(220, 360)
-    val searchExpandProgress by animateFloatAsState(
-        targetValue = if (isSearchExpanded) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = searchExpandDurationMs,
-            easing = com.example.ui.components.AppMotion.SmoothEaseOut
-        ),
-        label = "catalogues_search_expand_progress"
-    )
 
     var editingRankItemId by remember { mutableStateOf<String?>(null) }
     var rankDraftValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -722,14 +707,6 @@ fun CataloguesManagementSection(
                 query = searchQuery
             )
         }
-    }
-
-    fun collapseSearch() {
-        searchQuery = ""
-        isSearchExpanded = false
-        isSearchFocused = false
-        focusManager.clearFocus(force = true)
-        keyboardController?.hide()
     }
 
     fun cancelRankEdit() {
@@ -783,22 +760,6 @@ fun CataloguesManagementSection(
         editingRankItemId = itemId
     }
 
-    LaunchedEffect(isSearchExpanded) {
-        if (isSearchExpanded) {
-            // Let the circle-to-field morph nearly settle before opening IME so keyboard insets never jitter mid-expansion
-            withTimeoutOrNull((searchExpandDurationMs + 80).toLong()) {
-                snapshotFlow { searchExpandProgress }.first { it >= 0.92f }
-            }
-            runCatching {
-                searchFocusRequester.requestFocus()
-                keyboardController?.show()
-            }
-        } else {
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
-        }
-    }
-
     LaunchedEffect(catalogList.size) {
         val activeEditId = editingRankItemId
         if (activeEditId != null && catalogList.none { it.id == activeEditId }) {
@@ -810,8 +771,9 @@ fun CataloguesManagementSection(
         cancelRankEdit()
     }
 
-    BackHandler(enabled = editingRankItemId == null && isSearchExpanded) {
-        collapseSearch()
+    BackHandler(enabled = editingRankItemId == null && searchQuery.isNotEmpty()) {
+        searchQuery = ""
+        focusManager.clearFocus(force = true)
     }
 
     BoxWithConstraints(
@@ -878,221 +840,63 @@ fun CataloguesManagementSection(
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
             if (mode == CataloguesManagementMode.ORDER_ONLY || mode == CataloguesManagementMode.ALL) {
-            // 1. Separate Right-to-Left Expandable Search Bar + Reorderable Catalogues Card
+            // 1. Always-Ready Search Bar + Reorderable Catalogues Card
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (mode == CataloguesManagementMode.ORDER_ONLY) Modifier.weight(1f) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Separate Search Pill anchored on the right; uses the Header Icon Circles tonal layer visually (standalone, never gated by Header Icon Circles setting)
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    val collapsedSearchSize = 40.dp
-                    val expandedSearchWidth = maxWidth
-                    val searchPillWidth = lerpDp(
-                        collapsedSearchSize,
-                        expandedSearchWidth,
-                        searchExpandProgress
-                    )
-                    val openSearchInteractionSource = remember { MutableInteractionSource() }
-                    val pillContainerColor = lerpColor(
-                        settingsColors.buttonContainer,
-                        settingsColors.cardContainer,
-                        searchExpandProgress
-                    )
-                    val targetExpandedBorderColor = when {
-                        isSearchExpanded && isSearchFocused -> accent.copy(alpha = 0.85f)
-                        isSearchExpanded -> settingsColors.divider.copy(alpha = 0.45f)
-                        else -> Color.Transparent
-                    }
-                    val animatedFocusBorderColor by animateColorAsState(
-                        targetValue = targetExpandedBorderColor,
-                        animationSpec = com.example.ui.components.AppMotion.DefaultColorSpec,
-                        label = "catalogues_search_border"
-                    )
-                    val searchBorderColor = animatedFocusBorderColor.copy(
-                        alpha = animatedFocusBorderColor.alpha * searchExpandProgress
-                    )
-                    val collapsedIconPhase = (searchExpandProgress / 0.30f).coerceIn(0f, 1f)
-                    val collapsedIconAlpha = 1f - collapsedIconPhase
-                    val collapsedIconScale = lerpFloat(1f, 0.80f, collapsedIconPhase)
-                    val contentAlpha = ((searchExpandProgress - 0.22f) / 0.56f).coerceIn(0f, 1f)
-                    val contentOffsetX = with(density) { ((1f - searchExpandProgress) * 8.dp.toPx()) }
-
-                    Box(
-                        modifier = Modifier
-                            .width(searchPillWidth)
-                            .height(collapsedSearchSize)
-                            .clip(CircleShape)
-                            .clipToBounds()
-                            .background(pillContainerColor)
-                            .border(width = 1.2.dp, color = searchBorderColor, shape = CircleShape)
-                            .then(
-                                if (!isSearchExpanded) {
-                                    Modifier.indication(
-                                        interactionSource = openSearchInteractionSource,
-                                        indication = ripple(bounded = true)
-                                    )
-                                } else {
-                                    Modifier.testTag("catalogues_search_bar_expanded")
-                                }
-                            )
-                    ) {
-                        // Expanded input row stays at fixed full width and fades/slides cleanly inside the expanding capsule without text reflow
-                        if (isSearchExpanded || searchExpandProgress > 0.01f) {
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .requiredWidth(expandedSearchWidth)
-                                    .fillMaxHeight()
-                                    .padding(start = 14.dp, end = 4.dp)
-                                    .graphicsLayer {
-                                        alpha = contentAlpha
-                                        translationX = contentOffsetX
-                                    },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = appIcon(AppIconRole.SEARCH),
-                                    contentDescription = null,
-                                    tint = if (isSearchFocused) accent else settingsColors.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Box(
-                                    modifier = Modifier.weight(1f),
-                                    contentAlignment = Alignment.CenterStart
-                                ) {
-                                    if (searchQuery.isEmpty()) {
-                                        Text(
-                                            text = "Search catalogues...",
-                                            color = settingsColors.textSecondary,
-                                            fontSize = 14.sp,
-                                            lineHeight = 18.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = searchQuery,
-                                        onValueChange = { incoming ->
-                                            if (editingRankItemId != null) {
-                                                cancelRankEdit()
-                                            }
-                                            searchQuery = incoming
-                                        },
-                                        enabled = isSearchExpanded,
-                                        singleLine = true,
-                                        textStyle = TextStyle(
-                                            color = settingsColors.textPrimary,
-                                            fontSize = 14.sp,
-                                            lineHeight = 18.sp,
-                                            fontWeight = FontWeight.Medium
-                                        ),
-                                        cursorBrush = SolidColor(accent),
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                        keyboardActions = KeyboardActions(
-                                            onSearch = { focusManager.clearFocus() },
-                                            onDone = { focusManager.clearFocus() }
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .focusRequester(searchFocusRequester)
-                                            .onFocusChanged { isSearchFocused = it.isFocused }
-                                            .testTag("catalogues_search_input")
-                                    )
-                                }
-                                if (searchQuery.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .clickable(
-                                                enabled = isSearchExpanded,
-                                                role = Role.Button
-                                            ) { searchQuery = "" }
-                                            .testTag("catalogues_search_clear_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = appIcon(AppIconRole.BACKSPACE),
-                                            contentDescription = "Clear search text",
-                                            tint = settingsColors.textSecondary,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(settingsColors.buttonContainer)
-                                        .clickable(
-                                            enabled = isSearchExpanded,
-                                            role = Role.Button
-                                        ) { collapseSearch() }
-                                        .testTag("catalogues_search_close_button")
-                                ) {
-                                    Icon(
-                                        imageVector = appIcon(AppIconRole.CANCEL_CLOSE),
-                                        contentDescription = "Close search",
-                                        tint = settingsColors.textPrimary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
+                com.example.ui.components.SettingsCapsuleTextField(
+                    value = searchQuery,
+                    onValueChange = { incoming ->
+                        if (editingRankItemId != null) {
+                            cancelRankEdit()
                         }
-
-                        // Collapsed search icon stays pinned inside the right-hand circle and crossfades cleanly
-                        if (!isSearchExpanded || collapsedIconAlpha > 0.01f) {
+                        searchQuery = incoming
+                    },
+                    placeholder = "Search catalogues...",
+                    colors = settingsColors,
+                    height = 48.dp,
+                    containerColor = settingsColors.cardContainer,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = appIcon(AppIconRole.SEARCH),
+                            contentDescription = null,
+                            tint = settingsColors.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .size(collapsedSearchSize)
-                                    .graphicsLayer {
-                                        alpha = collapsedIconAlpha
-                                        scaleX = collapsedIconScale
-                                        scaleY = collapsedIconScale
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button, onClickLabel = "Clear search") {
+                                        searchQuery = ""
                                     }
+                                    .testTag("catalogues_search_clear_button")
                             ) {
                                 Icon(
-                                    imageVector = appIcon(AppIconRole.SEARCH),
-                                    contentDescription = if (!isSearchExpanded) "Search catalogues" else null,
-                                    tint = settingsColors.textPrimary,
-                                    modifier = Modifier.size(SettingsTokens.TopBarButtonIconSize)
+                                    imageVector = appIcon(AppIconRole.CANCEL_CLOSE),
+                                    contentDescription = "Clear search text",
+                                    tint = settingsColors.textSecondary,
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                         }
-                    }
-
-                    // 48dp accessible hit target over the 40dp visual circle when collapsed
-                    if (!isSearchExpanded) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .size(48.dp)
-                                .clickable(
-                                    interactionSource = openSearchInteractionSource,
-                                    indication = null,
-                                    role = Role.Button,
-                                    onClickLabel = "Search catalogues"
-                                ) {
-                                    editingRankItemId?.let { commitRankEdit(it) }
-                                    isSearchExpanded = true
-                                }
-                                .testTag("catalogues_search_open_button")
-                        )
-                    }
-                }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { focusManager.clearFocus() },
+                        onDone = { focusManager.clearFocus() }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("catalogues_search_input")
+                )
 
                 // Drag & Reorder Catalogues Card
                 Card(
@@ -1397,78 +1201,114 @@ fun CataloguesManagementSection(
             }
 
             if (mode == CataloguesManagementMode.LOGOS_ONLY || mode == CataloguesManagementMode.ALL) {
-            // 2. Logo on Landscape & Details Show Options + Per-Studio Placement/Size Customization
+            // 2. Clean Card Logos Display Toggles + Sorted Followed Studios Customization
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .bringIntoViewRequester(landscapeSectionBringIntoView),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(SettingsTokens.GroupSpacing)
             ) {
-                SettingsSectionHeader(text = "Landscape Card Logo")
+                Column {
+                    SettingsSectionHeader(text = "Display")
 
-                GroupedCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.updateSettings { current ->
-                                    current.copy(logoOnLandscape = !current.logoOnLandscape)
-                                }
-                            }
-                            .padding(horizontal = 20.dp, vertical = 15.dp)
-                            .testTag("logo_on_landscape_row"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
+                    GroupedCard {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 16.dp)
+                                .fillMaxWidth()
+                                .heightIn(min = SettingsTokens.RowMinHeightSingle)
+                                .clickable {
+                                    viewModel.updateSettings { current ->
+                                        current.copy(logoOnLandscape = !current.logoOnLandscape)
+                                    }
+                                }
+                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                                .testTag("logo_on_landscape_row"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
                                 text = "Logo on Landscape",
                                 color = palette.textPrimary,
                                 fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 16.dp)
                             )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "Display studio logo on 16:9 cards in Home, Actor & Studio (Bottom Left default)",
-                                color = palette.textSecondary,
-                                fontSize = 13.sp,
-                                lineHeight = 17.sp
+
+                            AppSwitch(
+                                checked = currentSettingsUpdated.logoOnLandscape,
+                                onCheckedChange = { checked ->
+                                    viewModel.updateSettings { current ->
+                                        if (current.logoOnLandscape == checked) current else current.copy(logoOnLandscape = checked)
+                                    }
+                                },
+                                modifier = Modifier.testTag("logo_on_landscape_switch")
                             )
                         }
 
-                        AppSwitch(
-                            checked = currentSettingsUpdated.logoOnLandscape,
-                            onCheckedChange = { checked ->
-                                viewModel.updateSettings { current ->
-                                    if (current.logoOnLandscape == checked) current else current.copy(logoOnLandscape = checked)
-                                }
-                            },
-                            modifier = Modifier.testTag("logo_on_landscape_switch")
-                        )
-                    }
+                        SettingsExpandableVisibility(
+                            visible = currentSettingsUpdated.logoOnLandscape,
+                            label = "catalogues_javstash_logo_toggle"
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                SettingsDivider()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = SettingsTokens.RowMinHeightSingle)
+                                        .clickable {
+                                            viewModel.updateSettings { current ->
+                                                current.copy(javstashLogoOnLandscape = !current.javstashLogoOnLandscape)
+                                            }
+                                        }
+                                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                                        .testTag("javstash_logo_on_landscape_row"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "JAVStash Logo on Landscape",
+                                        color = palette.textPrimary,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 16.dp)
+                                    )
 
-                    SettingsExpandableVisibility(
-                        visible = currentSettingsUpdated.logoOnLandscape,
-                        label = "catalogues_logo_on_landscape_list"
-                    ) {
-                        FollowedStudiosLogoCustomizationSection(
-                            viewModel = viewModel,
-                            allStudios = allStudios,
-                            currentSettings = currentSettingsUpdated,
-                            studioLogoConfigs = studioLogoConfigs,
-                            maxCardHeight = logoCardMaxHeight,
-                            requestedScrollStudioKey = requestedScrollStudioKey,
-                            onScrollRequestHandled = { requestedScrollStudioKey = null },
-                            onSelectStudio = { selectedStudioForLogoDialog = it },
-                            settingsColors = settingsColors,
-                            palette = palette,
-                            accent = accent
-                        )
+                                    AppSwitch(
+                                        checked = currentSettingsUpdated.javstashLogoOnLandscape,
+                                        onCheckedChange = { checked ->
+                                            viewModel.updateSettings { current ->
+                                                if (current.javstashLogoOnLandscape == checked) current else current.copy(javstashLogoOnLandscape = checked)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("javstash_logo_on_landscape_switch")
+                                    )
+                                }
+                            }
+                        }
                     }
+                }
+
+                SettingsExpandableVisibility(
+                    visible = currentSettingsUpdated.logoOnLandscape,
+                    label = "catalogues_logo_on_landscape_list"
+                ) {
+                    FollowedStudiosLogoCustomizationSection(
+                        viewModel = viewModel,
+                        allStudios = allStudios,
+                        currentSettings = currentSettingsUpdated,
+                        studioLogoConfigs = studioLogoConfigs,
+                        maxCardHeight = logoCardMaxHeight,
+                        requestedScrollStudioKey = requestedScrollStudioKey,
+                        onScrollRequestHandled = { requestedScrollStudioKey = null },
+                        onSelectStudio = { selectedStudioForLogoDialog = it },
+                        settingsColors = settingsColors,
+                        palette = palette,
+                        accent = accent
+                    )
                 }
             }
             }
@@ -2177,6 +2017,7 @@ private fun FollowedStudiosLogoCustomizationSection(
 
     val basicInitialStudios = remember(allStudios) {
         buildFollowedCustomizableStudios(followedStudios = allStudios)
+            .sortedBy { it.name.lowercase() }
     }
 
     val customizableStudios by produceState(
@@ -2200,7 +2041,7 @@ private fun FollowedStudiosLogoCustomizationSection(
                 savedActorCatalogs = savedActorCatalogs,
                 customPornhubCatalogScenes = customPornhubCatalogScenes,
                 customXhamsterCatalogScenes = customXhamsterCatalogScenes
-            )
+            ).sortedBy { it.name.lowercase() }
         }
     }
 
@@ -2209,176 +2050,84 @@ private fun FollowedStudiosLogoCustomizationSection(
         viewModel = viewModel,
         itemCount = customizableStudios.size
     )
-    val studioBatchSize = 6
-    var loadedStudioCount by remember {
-        mutableIntStateOf(minOf(studioBatchSize, customizableStudios.size.coerceAtLeast(studioBatchSize)))
-    }
 
     LaunchedEffect(requestedScrollStudioKey, customizableStudios) {
         val targetKey = requestedScrollStudioKey ?: return@LaunchedEffect
         val matchedIdx = customizableStudios.indexOfFirst { it.key == targetKey }
         if (matchedIdx >= 0) {
-            if (loadedStudioCount <= matchedIdx + 1) {
-                loadedStudioCount = maxOf(loadedStudioCount, matchedIdx + 2)
-            }
             delay(160L)
             runCatching { studioLogoListState.scrollToItem(matchedIdx) }
         }
         onScrollRequestHandled()
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        SettingsDivider()
+    fun toggleStudioLogoEnabled(studioKey: String, enabled: Boolean) {
+        viewModel.updateSettings { current ->
+            val updatedMap = parseStudioLogoConfigs(current.studioLogoConfigsJson).toMutableMap()
+            val existing = updatedMap[studioKey] ?: defaultStudioLogoConfigFor(studioKey)
+            val nextConfig = existing.copy(enabled = enabled)
+            if (nextConfig.isDefaultFor(studioKey)) {
+                updatedMap.remove(studioKey)
+            } else {
+                updatedMap[studioKey] = nextConfig
+            }
+            val nextJson = serializeStudioLogoConfigs(updatedMap)
+            if (nextJson == current.studioLogoConfigsJson) current else current.copy(studioLogoConfigsJson = nextJson)
+        }
+    }
 
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable {
-                    viewModel.updateSettings { current ->
-                        current.copy(javstashLogoOnLandscape = !current.javstashLogoOnLandscape)
-                    }
-                }
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-                .testTag("javstash_logo_on_landscape_row"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 16.dp)
-            ) {
-                Text(
-                    text = "JAVStash Logo on Landscape",
-                    color = palette.textPrimary,
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "Display studio logos on all JAVStash landscape cards (Off by default)",
-                    color = palette.textSecondary,
-                    fontSize = 12.8.sp,
-                    lineHeight = 17.sp
-                )
-            }
-
-            AppSwitch(
-                checked = currentSettings.javstashLogoOnLandscape,
-                onCheckedChange = { checked ->
-                    viewModel.updateSettings { current ->
-                        if (current.javstashLogoOnLandscape == checked) current else current.copy(javstashLogoOnLandscape = checked)
-                    }
-                },
-                modifier = Modifier.testTag("javstash_logo_on_landscape_switch")
+            SettingsSectionHeader(
+                text = "Studios (${customizableStudios.size})",
+                modifier = Modifier.padding(bottom = 0.dp)
             )
-        }
 
-        if (customizableStudios.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("studio_logo_empty_followed_state")
-            ) {
-                SettingsDivider()
-                Text(
-                    text = "No followed studios yet — follow a studio to customize its landscape logo.",
-                    color = palette.textSecondary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
-                )
-            }
-        } else {
-            var isLoadingMoreStudios by remember { mutableStateOf(false) }
-
-            LaunchedEffect(customizableStudios.size) {
-                if (customizableStudios.isEmpty()) {
-                    loadedStudioCount = 0
-                } else if (loadedStudioCount < studioBatchSize) {
-                    loadedStudioCount = minOf(studioBatchSize, customizableStudios.size)
-                } else if (loadedStudioCount > customizableStudios.size) {
-                    loadedStudioCount = customizableStudios.size
-                }
-            }
-
-            val displayedStudios = remember(customizableStudios, loadedStudioCount) {
-                customizableStudios.take(loadedStudioCount.coerceAtMost(customizableStudios.size))
-            }
-            val hasMoreStudios = displayedStudios.size < customizableStudios.size
-            val totalStudiosState by rememberUpdatedState(customizableStudios.size)
-            val displayedCountState by rememberUpdatedState(displayedStudios.size)
-
-            LaunchedEffect(studioLogoListState) {
-                snapshotFlow {
-                    val layoutInfo = studioLogoListState.layoutInfo
-                    val lastVisibleIdx = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-                    Triple(lastVisibleIdx, displayedCountState, totalStudiosState)
-                }.collect { (lastVisibleIdx, currentDisplayed, totalCount) ->
-                    if (currentDisplayed < totalCount &&
-                        lastVisibleIdx >= (currentDisplayed - 2).coerceAtLeast(0) &&
-                        !isLoadingMoreStudios
-                    ) {
-                        isLoadingMoreStudios = true
-                        delay(120L)
-                        loadedStudioCount = (loadedStudioCount + studioBatchSize).coerceAtMost(totalCount)
-                        isLoadingMoreStudios = false
-                    }
-                }
-            }
-
-            fun toggleStudioLogoEnabled(studioKey: String, enabled: Boolean) {
-                viewModel.updateSettings { current ->
-                    val updatedMap = parseStudioLogoConfigs(current.studioLogoConfigsJson).toMutableMap()
-                    val existing = updatedMap[studioKey] ?: defaultStudioLogoConfigFor(studioKey)
-                    val nextConfig = existing.copy(enabled = enabled)
-                    if (nextConfig.isDefaultFor(studioKey)) {
-                        updatedMap.remove(studioKey)
-                    } else {
-                        updatedMap[studioKey] = nextConfig
-                    }
-                    val nextJson = serializeStudioLogoConfigs(updatedMap)
-                    if (nextJson == current.studioLogoConfigsJson) current else current.copy(studioLogoConfigsJson = nextJson)
-                }
-            }
-
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SettingsDivider()
-
-                Row(
+            if (studioLogoConfigs.isNotEmpty()) {
+                TextButton(
+                    onClick = {
+                        viewModel.updateSettings { current ->
+                            if (current.studioLogoConfigsJson == "{}") current
+                            else current.copy(studioLogoConfigsJson = "{}")
+                        }
+                    },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .minimumInteractiveComponentSize()
+                        .testTag("reset_all_studio_logos_button"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
                 ) {
                     Text(
-                        text = "Studio Logo Position & Size (${displayedStudios.size}/${customizableStudios.size})",
-                        color = palette.textMuted,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold
+                        text = "Reset All",
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-
-                    if (studioLogoConfigs.isNotEmpty()) {
-                        Text(
-                            text = "Reset All",
-                            color = accent,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    viewModel.updateSettings { current ->
-                                        if (current.studioLogoConfigsJson == "{}") current
-                                        else current.copy(studioLogoConfigsJson = "{}")
-                                    }
-                                }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                .testTag("reset_all_studio_logos_button")
-                        )
-                    }
                 }
+            }
+        }
 
+        GroupedCard {
+            if (customizableStudios.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                        .testTag("studio_logo_empty_followed_state"),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = "No followed studios yet.",
+                        color = palette.textSecondary,
+                        fontSize = 14.sp
+                    )
+                }
+            } else {
                 LazyColumn(
                     state = studioLogoListState,
                     modifier = Modifier
@@ -2388,16 +2137,13 @@ private fun FollowedStudiosLogoCustomizationSection(
                     contentPadding = PaddingValues(vertical = 0.dp)
                 ) {
                     itemsIndexed(
-                        items = displayedStudios,
+                        items = customizableStudios,
                         key = { _, studioItem -> studioItem.key },
                         contentType = { _, _ -> "studio_logo_item" }
                     ) { idx, studioItem ->
                         val cfg = studioLogoConfigs[studioItem.key] ?: defaultStudioLogoConfigFor(studioItem.key)
                         val isLogoEnabled = cfg.enabled
                         val pct = (cfg.scale * 100f).roundToInt().coerceAtLeast(1)
-                        val shadowPct = (cfg.shadowIntensity * 100f).roundToInt()
-                        val xPct = (cfg.xPos * 100f).roundToInt()
-                        val yPct = (cfg.yPos * 100f).roundToInt()
                         val isCustomized = studioLogoConfigs.containsKey(studioItem.key)
 
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2427,10 +2173,10 @@ private fun FollowedStudiosLogoCustomizationSection(
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = if (isLogoEnabled) {
-                                            "${cfg.corner.label} ($xPct%, $yPct%)  •  Size $pct%  •  Shadow $shadowPct%"
-                                        } else {
-                                            "Disabled  •  ${cfg.corner.label} ($xPct%, $yPct%)  •  Size $pct%"
+                                        text = when {
+                                            !isLogoEnabled -> "Hidden"
+                                            isCustomized -> "${cfg.corner.label}  •  $pct%"
+                                            else -> "Default  •  ${cfg.corner.label}"
                                         },
                                         color = when {
                                             !isLogoEnabled -> palette.textMuted
@@ -2471,38 +2217,8 @@ private fun FollowedStudiosLogoCustomizationSection(
                                 }
                             }
 
-                            if (idx < displayedStudios.lastIndex || hasMoreStudios) {
+                            if (idx < customizableStudios.lastIndex) {
                                 SettingsDivider()
-                            }
-                        }
-                    }
-
-                    if (hasMoreStudios || isLoadingMoreStudios) {
-                        item(key = "studio_logo_lazy_loader_footer", contentType = "studio_logo_footer") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(enabled = !isLoadingMoreStudios) {
-                                        loadedStudioCount = (loadedStudioCount + studioBatchSize)
-                                            .coerceAtMost(customizableStudios.size)
-                                    }
-                                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                                    .testTag("studio_logo_lazy_loading_indicator"),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Loading more catalogues (${displayedStudios.size}/${customizableStudios.size})...",
-                                    color = palette.textSecondary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
                             }
                         }
                     }
@@ -3099,13 +2815,13 @@ fun StudioLogoCustomizerContent(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Pinned Header with Optional Back Arrow + Enable/Disable Switch (Locked 48.dp height for zero height shift)
+        // Pinned Header with Optional Back Arrow + Enable/Disable Switch
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
+                .height(44.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -3136,12 +2852,12 @@ fun StudioLogoCustomizerContent(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
                     Text(
                         text = studioItem.name,
                         color = palette.textPrimary,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -3153,7 +2869,7 @@ fun StudioLogoCustomizerContent(
                             "Logo is hidden on landscape cards"
                         },
                         color = if (selectedEnabled) palette.textSecondary else palette.textMuted,
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -3167,652 +2883,393 @@ fun StudioLogoCustomizerContent(
             )
         }
 
-            // Pinned Live Card Preview respecting the exact aspect ratio of the card (16:9 or JAV 545:366)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(effectivePreviewAspectRatio)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFF1F222A),
-                                Color(0xFF12141A),
-                                Color(0xFF262936)
-                            )
+        // Pinned Live Card Preview respecting the exact aspect ratio of the card (16:9 or JAV 545:366)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(effectivePreviewAspectRatio)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF1F222A),
+                            Color(0xFF12141A),
+                            Color(0xFF262936)
                         )
                     )
-                    .border(1.dp, palette.border.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                    .testTag("studio_logo_live_preview_card")
-            ) {
-                val cleanCover = previewCoverUrl?.trim().orEmpty()
-                if (cleanCover.isNotEmpty()) {
-                    AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(cleanCover)
-                            .crossfade(true)
-                            .allowHardware(true)
-                            .build(),
-                        contentDescription = "${studioItem.name} Latest Scene Cover",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .privacyImageBlur(isBetaTest)
-                    )
-                    if (isBetaTest) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.72f))
-                        )
-                    }
-                    // Subtle bottom-to-top vignette matching real landscape cards
+                )
+                .border(1.dp, palette.border.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                .testTag("studio_logo_live_preview_card")
+        ) {
+            val cleanCover = previewCoverUrl?.trim().orEmpty()
+            if (cleanCover.isNotEmpty()) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(cleanCover)
+                        .crossfade(true)
+                        .allowHardware(true)
+                        .build(),
+                    contentDescription = "${studioItem.name} Latest Scene Cover",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .privacyImageBlur(isBetaTest)
+                )
+                if (isBetaTest) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color.Black.copy(alpha = 0.14f),
-                                    0.5f to Color.Transparent,
-                                    1.0f to Color.Black.copy(alpha = 0.36f)
-                                )
-                            )
-                    )
-                } else {
-                    val ratioLabel = if (kotlin.math.abs(effectivePreviewAspectRatio - StashDbApiService.JAVSTASH_COVER_ASPECT_RATIO) < 0.05f) {
-                        "JAV Live Preview"
-                    } else {
-                        "16:9 Live Preview"
-                    }
-                    Text(
-                        text = if (isFetchingLatestCover) "Loading latest ${studioItem.name} scene..." else ratioLabel,
-                        color = palette.textMuted.copy(alpha = 0.55f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.align(Alignment.Center)
+                            .background(Color.Black.copy(alpha = 0.72f))
                     )
                 }
-
-                LandscapeCardStudioLogoBadge(
-                    studioLogoUrl = resolvedLogoUrl,
-                    fallbackDrawableRes = studioItem.fallbackDrawableRes,
-                    studioName = studioItem.name,
-                    config = draftConfig,
-                    alphaMultiplier = 1f,
-                    modifier = Modifier.fillMaxSize()
+                // Subtle bottom-to-top vignette matching real landscape cards
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.14f),
+                                0.5f to Color.Transparent,
+                                1.0f to Color.Black.copy(alpha = 0.36f)
+                            )
+                        )
+                )
+            } else {
+                val ratioLabel = if (kotlin.math.abs(effectivePreviewAspectRatio - StashDbApiService.JAVSTASH_COVER_ASPECT_RATIO) < 0.05f) {
+                    "JAV Live Preview"
+                } else {
+                    "16:9 Live Preview"
+                }
+                Text(
+                    text = if (isFetchingLatestCover) "Loading latest ${studioItem.name} scene..." else ratioLabel,
+                    color = palette.textMuted.copy(alpha = 0.55f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
 
-            // Scrollable Controls Section
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .graphicsLayer { alpha = if (selectedEnabled) 1f else 0.55f }
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            LandscapeCardStudioLogoBadge(
+                studioLogoUrl = resolvedLogoUrl,
+                fallbackDrawableRes = studioItem.fallbackDrawableRes,
+                studioName = studioItem.name,
+                config = draftConfig,
+                alphaMultiplier = 1f,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Compact Controls Section
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .graphicsLayer { alpha = if (selectedEnabled) 1f else 0.55f }
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            // Single-row 4 directional corner preset icon buttons
+            val cornerOptions = remember {
+                listOf(
+                    StudioLogoCorner.TOP_LEFT to AppIconRole.CORNER_TOP_LEFT,
+                    StudioLogoCorner.TOP_RIGHT to AppIconRole.CORNER_TOP_RIGHT,
+                    StudioLogoCorner.BOTTOM_LEFT to AppIconRole.CORNER_BOTTOM_LEFT,
+                    StudioLogoCorner.BOTTOM_RIGHT to AppIconRole.CORNER_BOTTOM_RIGHT
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                    // 4-Corner Quick Presets Grid
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(22.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Corner Presets",
-                                color = palette.textPrimary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val isAtCornerPreset = kotlin.math.abs(selectedXPos - selectedCorner.defaultX) < 0.015f &&
-                                kotlin.math.abs(selectedYPos - selectedCorner.defaultY) < 0.015f
-                            Text(
-                                text = if (isAtCornerPreset) selectedCorner.label else "${selectedCorner.label} (Custom X/Y)",
-                                color = accent,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        val rows = listOf(
-                            listOf(StudioLogoCorner.TOP_LEFT, StudioLogoCorner.TOP_RIGHT),
-                            listOf(StudioLogoCorner.BOTTOM_LEFT, StudioLogoCorner.BOTTOM_RIGHT)
-                        )
-                        rows.forEach { rowCorners ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(36.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                cornerOptions.forEach { (corner, iconRole) ->
+                    val isActiveQuadrant = selectedCorner == corner
+                    val isExactDefault = isActiveQuadrant &&
+                        kotlin.math.abs(selectedXPos - corner.defaultX) < 0.015f &&
+                        kotlin.math.abs(selectedYPos - corner.defaultY) < 0.015f
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = corner.label
                             ) {
-                                rowCorners.forEach { corner ->
-                                    val isActiveQuadrant = selectedCorner == corner
-                                    val isExactDefault = isActiveQuadrant &&
-                                        kotlin.math.abs(selectedXPos - corner.defaultX) < 0.015f &&
-                                        kotlin.math.abs(selectedYPos - corner.defaultY) < 0.015f
-                                    Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(36.dp)
-                                            .clip(RoundedCornerShape(11.dp))
-                                            .clickable {
-                                                selectedCorner = corner
-                                                selectedXPos = corner.defaultX
-                                                selectedYPos = corner.defaultY
-                                            }
-                                            .testTag("corner_option_${corner.name.lowercase()}"),
-                                        shape = RoundedCornerShape(11.dp),
-                                        color = when {
-                                            isExactDefault -> accent.copy(alpha = 0.20f)
-                                            isActiveQuadrant -> accent.copy(alpha = 0.10f)
-                                            else -> palette.cardBg
-                                        },
-                                        border = BorderStroke(
-                                            width = if (isActiveQuadrant) 1.2.dp else 1.dp,
-                                            color = if (isActiveQuadrant) accent else palette.border.copy(alpha = 0.45f)
-                                        )
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = corner.label,
-                                                color = if (isActiveQuadrant) accent else palette.textPrimary,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = if (isActiveQuadrant) FontWeight.Bold else FontWeight.Medium,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
+                                selectedCorner = corner
+                                selectedXPos = corner.defaultX
+                                selectedYPos = corner.defaultY
                             }
-                        }
-                    }
-
-                    // Horizontal Position (X: 0% Left - 100% Right)
-                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(28.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Horizontal Position (X)",
-                                color = palette.textPrimary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier
-                                        .size(25.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val nextX = (((selectedXPos - 0.02f) * 50f).roundToInt() / 50f).coerceIn(0f, 1f)
-                                            selectedXPos = nextX
-                                            selectedCorner = StudioLogoCorner.fromCoordinates(nextX, selectedYPos)
-                                        }
-                                        .testTag("studio_logo_x_minus"),
-                                    shape = CircleShape,
-                                    color = palette.cardBg,
-                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f))
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "−",
-                                            color = palette.textPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = "${(selectedXPos * 100f).roundToInt()}%",
-                                    color = accent,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    modifier = Modifier.widthIn(min = 42.dp)
-                                )
-
-                                Surface(
-                                    modifier = Modifier
-                                        .size(25.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val nextX = (((selectedXPos + 0.02f) * 50f).roundToInt() / 50f).coerceIn(0f, 1f)
-                                            selectedXPos = nextX
-                                            selectedCorner = StudioLogoCorner.fromCoordinates(nextX, selectedYPos)
-                                        }
-                                        .testTag("studio_logo_x_plus"),
-                                    shape = CircleShape,
-                                    color = palette.cardBg,
-                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f))
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "+",
-                                            color = palette.textPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                                .padding(horizontal = 2.dp)
-                        ) {
-                            SmoothFluidSlider(
-                                value = selectedXPos,
-                                onValueChange = { newValue ->
-                                    val nextX = newValue.coerceIn(0f, 1f)
-                                    selectedXPos = nextX
-                                    selectedCorner = StudioLogoCorner.fromCoordinates(nextX, selectedYPos)
-                                },
-                                valueRange = 0f..1f,
-                                activeColor = accent,
-                                inactiveTrackColor = palette.border.copy(alpha = 0.35f),
-                                trackHeight = 8.dp,
-                                thumbDiameter = 20.dp,
-                                expandedThumbDiameter = 24.dp,
-                                testTag = "studio_logo_x_slider",
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    // Vertical Position (Y: 0% Top - 100% Bottom)
-                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(28.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Vertical Position (Y)",
-                                color = palette.textPrimary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier
-                                        .size(25.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val nextY = (((selectedYPos - 0.02f) * 50f).roundToInt() / 50f).coerceIn(0f, 1f)
-                                            selectedYPos = nextY
-                                            selectedCorner = StudioLogoCorner.fromCoordinates(selectedXPos, nextY)
-                                        }
-                                        .testTag("studio_logo_y_minus"),
-                                    shape = CircleShape,
-                                    color = palette.cardBg,
-                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f))
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "−",
-                                            color = palette.textPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = "${(selectedYPos * 100f).roundToInt()}%",
-                                    color = accent,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    modifier = Modifier.widthIn(min = 42.dp)
-                                )
-
-                                Surface(
-                                    modifier = Modifier
-                                        .size(25.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val nextY = (((selectedYPos + 0.02f) * 50f).roundToInt() / 50f).coerceIn(0f, 1f)
-                                            selectedYPos = nextY
-                                            selectedCorner = StudioLogoCorner.fromCoordinates(selectedXPos, nextY)
-                                        }
-                                        .testTag("studio_logo_y_plus"),
-                                    shape = CircleShape,
-                                    color = palette.cardBg,
-                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f))
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "+",
-                                            color = palette.textPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                                .padding(horizontal = 2.dp)
-                        ) {
-                            SmoothFluidSlider(
-                                value = selectedYPos,
-                                onValueChange = { newValue ->
-                                    val nextY = newValue.coerceIn(0f, 1f)
-                                    selectedYPos = nextY
-                                    selectedCorner = StudioLogoCorner.fromCoordinates(selectedXPos, nextY)
-                                },
-                                valueRange = 0f..1f,
-                                activeColor = accent,
-                                inactiveTrackColor = palette.border.copy(alpha = 0.35f),
-                                trackHeight = 8.dp,
-                                thumbDiameter = 20.dp,
-                                expandedThumbDiameter = 24.dp,
-                                testTag = "studio_logo_y_slider",
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    // Size Scale Slider (1% - 160%) with quick step buttons
-                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(28.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Logo Size",
-                                color = palette.textPrimary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier
-                                        .size(25.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val stepped = ((selectedScale - 0.05f) * 20f).roundToInt() / 20f
-                                            selectedScale = stepped.coerceIn(0.01f, 1.6f)
-                                        }
-                                        .testTag("studio_logo_scale_minus"),
-                                    shape = CircleShape,
-                                    color = palette.cardBg,
-                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f))
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "−",
-                                            color = palette.textPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = "${(selectedScale * 100f).roundToInt().coerceAtLeast(1)}%",
-                                    color = accent,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    modifier = Modifier.widthIn(min = 42.dp)
-                                )
-
-                                Surface(
-                                    modifier = Modifier
-                                        .size(25.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val stepped = ((selectedScale + 0.05f) * 20f).roundToInt() / 20f
-                                            selectedScale = stepped.coerceIn(0.01f, 1.6f)
-                                        }
-                                        .testTag("studio_logo_scale_plus"),
-                                    shape = CircleShape,
-                                    color = palette.cardBg,
-                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f))
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "+",
-                                            color = palette.textPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                                .padding(horizontal = 2.dp)
-                        ) {
-                            SmoothFluidSlider(
-                                value = selectedScale,
-                                onValueChange = { newValue ->
-                                    selectedScale = newValue.coerceIn(0.01f, 1.6f)
-                                },
-                                valueRange = 0.01f..1.6f,
-                                activeColor = accent,
-                                inactiveTrackColor = palette.border.copy(alpha = 0.35f),
-                                trackHeight = 8.dp,
-                                thumbDiameter = 20.dp,
-                                expandedThumbDiameter = 24.dp,
-                                testTag = "studio_logo_scale_slider",
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    // Shadow Strength Slider (0% - 100%) with quick step buttons
-                    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(28.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Shadow Strength",
-                                color = palette.textPrimary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier
-                                        .size(25.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            selectedShadowIntensity = (((selectedShadowIntensity - 0.05f) * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
-                                        }
-                                        .testTag("studio_logo_shadow_minus"),
-                                    shape = CircleShape,
-                                    color = palette.cardBg,
-                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f))
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "−",
-                                            color = palette.textPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = "${(selectedShadowIntensity * 100f).roundToInt()}%",
-                                    color = accent,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    modifier = Modifier.widthIn(min = 42.dp)
-                                )
-
-                                Surface(
-                                    modifier = Modifier
-                                        .size(25.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            selectedShadowIntensity = (((selectedShadowIntensity + 0.05f) * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
-                                        }
-                                        .testTag("studio_logo_shadow_plus"),
-                                    shape = CircleShape,
-                                    color = palette.cardBg,
-                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.5f))
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = "+",
-                                            color = palette.textPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                                .padding(horizontal = 2.dp)
-                        ) {
-                            SmoothFluidSlider(
-                                value = selectedShadowIntensity,
-                                onValueChange = { newValue ->
-                                    selectedShadowIntensity = newValue.coerceIn(0f, 1f)
-                                },
-                                valueRange = 0f..1f,
-                                activeColor = accent,
-                                inactiveTrackColor = palette.border.copy(alpha = 0.35f),
-                                trackHeight = 8.dp,
-                                thumbDiameter = 20.dp,
-                                expandedThumbDiameter = 24.dp,
-                                testTag = "studio_logo_shadow_strength_slider",
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-
-                // Pinned Dialog Actions (Reset / Cancel / Save)
-                val studioDefaultConfig = remember(studioItem.key) {
-                    defaultStudioLogoConfigFor(studioItem.key)
-                }
-                val isCurrentlyDefault = draftConfig.isDefaultFor(studioItem.key)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = {
-                            selectedEnabled = studioDefaultConfig.enabled
-                            selectedCorner = studioDefaultConfig.corner
-                            selectedXPos = studioDefaultConfig.xPos
-                            selectedYPos = studioDefaultConfig.yPos
-                            selectedScale = studioDefaultConfig.scale
-                            selectedShadowIntensity = studioDefaultConfig.shadowIntensity
+                            .testTag("corner_option_${corner.name.lowercase()}"),
+                        shape = RoundedCornerShape(12.dp),
+                        color = when {
+                            isExactDefault -> accent.copy(alpha = 0.20f)
+                            isActiveQuadrant -> accent.copy(alpha = 0.10f)
+                            else -> palette.cardBg
                         },
-                        enabled = !isCurrentlyDefault,
-                        modifier = Modifier.testTag("studio_logo_reset_button")
-                    ) {
-                        Text(
-                            text = "Reset Default",
-                            color = if (!isCurrentlyDefault) accent else palette.textMuted.copy(alpha = 0.45f),
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                        border = BorderStroke(
+                            width = if (isActiveQuadrant) 1.2.dp else 1.dp,
+                            color = if (isActiveQuadrant) accent else palette.border.copy(alpha = 0.45f)
                         )
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TextButton(onClick = onDismiss) {
-                            Text(
-                                text = "Cancel",
-                                color = palette.textSecondary,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-
-                        Button(
-                            onClick = { onSave(draftConfig) },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = accent),
-                            modifier = Modifier.testTag("studio_logo_save_button")
-                        ) {
-                            Text(
-                                text = "Save",
-                                color = Color.White,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = appIcon(iconRole, isActive = isExactDefault),
+                                contentDescription = corner.label,
+                                tint = if (isActiveQuadrant) accent else palette.textSecondary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
             }
+
+            // Horizontal Position (X: 0% Left - 100% Right)
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Horizontal Position (X)",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${(selectedXPos * 100f).roundToInt()}%",
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                SmoothFluidSlider(
+                    value = selectedXPos,
+                    onValueChange = { newValue ->
+                        val nextX = newValue.coerceIn(0f, 1f)
+                        selectedXPos = nextX
+                        selectedCorner = StudioLogoCorner.fromCoordinates(nextX, selectedYPos)
+                    },
+                    valueRange = 0f..1f,
+                    activeColor = accent,
+                    inactiveTrackColor = palette.border.copy(alpha = 0.35f),
+                    trackHeight = 7.dp,
+                    thumbDiameter = 18.dp,
+                    expandedThumbDiameter = 22.dp,
+                    sliderHeight = 28.dp,
+                    testTag = "studio_logo_x_slider",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                )
+            }
+
+            // Vertical Position (Y: 0% Top - 100% Bottom)
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Vertical Position (Y)",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${(selectedYPos * 100f).roundToInt()}%",
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                SmoothFluidSlider(
+                    value = selectedYPos,
+                    onValueChange = { newValue ->
+                        val nextY = newValue.coerceIn(0f, 1f)
+                        selectedYPos = nextY
+                        selectedCorner = StudioLogoCorner.fromCoordinates(selectedXPos, nextY)
+                    },
+                    valueRange = 0f..1f,
+                    activeColor = accent,
+                    inactiveTrackColor = palette.border.copy(alpha = 0.35f),
+                    trackHeight = 7.dp,
+                    thumbDiameter = 18.dp,
+                    expandedThumbDiameter = 22.dp,
+                    sliderHeight = 28.dp,
+                    testTag = "studio_logo_y_slider",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                )
+            }
+
+            // Logo Size Slider (1% - 160%)
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Logo Size",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${(selectedScale * 100f).roundToInt().coerceAtLeast(1)}%",
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                SmoothFluidSlider(
+                    value = selectedScale,
+                    onValueChange = { newValue ->
+                        selectedScale = newValue.coerceIn(0.01f, 1.6f)
+                    },
+                    valueRange = 0.01f..1.6f,
+                    activeColor = accent,
+                    inactiveTrackColor = palette.border.copy(alpha = 0.35f),
+                    trackHeight = 7.dp,
+                    thumbDiameter = 18.dp,
+                    expandedThumbDiameter = 22.dp,
+                    sliderHeight = 28.dp,
+                    testTag = "studio_logo_scale_slider",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                )
+            }
+
+            // Shadow Strength Slider (0% - 100%)
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Shadow Strength",
+                        color = palette.textPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${(selectedShadowIntensity * 100f).roundToInt()}%",
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+
+                SmoothFluidSlider(
+                    value = selectedShadowIntensity,
+                    onValueChange = { newValue ->
+                        selectedShadowIntensity = newValue.coerceIn(0f, 1f)
+                    },
+                    valueRange = 0f..1f,
+                    activeColor = accent,
+                    inactiveTrackColor = palette.border.copy(alpha = 0.35f),
+                    trackHeight = 7.dp,
+                    thumbDiameter = 18.dp,
+                    expandedThumbDiameter = 22.dp,
+                    sliderHeight = 28.dp,
+                    testTag = "studio_logo_shadow_strength_slider",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
+                )
+            }
+        }
+
+        // Pinned Dialog Actions (Reset / Cancel / Save)
+        val studioDefaultConfig = remember(studioItem.key) {
+            defaultStudioLogoConfigFor(studioItem.key)
+        }
+        val isCurrentlyDefault = draftConfig.isDefaultFor(studioItem.key)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = {
+                    selectedEnabled = studioDefaultConfig.enabled
+                    selectedCorner = studioDefaultConfig.corner
+                    selectedXPos = studioDefaultConfig.xPos
+                    selectedYPos = studioDefaultConfig.yPos
+                    selectedScale = studioDefaultConfig.scale
+                    selectedShadowIntensity = studioDefaultConfig.shadowIntensity
+                },
+                enabled = !isCurrentlyDefault,
+                modifier = Modifier.testTag("studio_logo_reset_button")
+            ) {
+                Text(
+                    text = "Reset Default",
+                    color = if (!isCurrentlyDefault) accent else palette.textMuted.copy(alpha = 0.45f),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Cancel",
+                        color = palette.textSecondary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+
+                Button(
+                    onClick = { onSave(draftConfig) },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    modifier = Modifier.testTag("studio_logo_save_button")
+                ) {
+                    Text(
+                        text = "Save",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
 }
 
 private fun <T> MutableList<T>.move(fromIndex: Int, toIndex: Int) {

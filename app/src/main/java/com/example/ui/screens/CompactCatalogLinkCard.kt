@@ -79,6 +79,8 @@ import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.decode.DataSource
+import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import coil.size.Precision
 import coil.size.Size as CoilSize
@@ -238,9 +240,13 @@ fun CompactCatalogLinkCard(
             else -> ""
         }
     }
-    var isImageLoaded by remember(effectiveCoverKey) { mutableStateOf(false) }
+    val isCoverInMemoryCache = remember(context, effectiveCoverKey) {
+        effectiveCoverKey.isNotEmpty() &&
+            context.imageLoader.memoryCache?.get(MemoryCache.Key(effectiveCoverKey)) != null
+    }
+    var isImageLoaded by remember(effectiveCoverKey) { mutableStateOf(isCoverInMemoryCache) }
     var isImageError by remember(effectiveCoverKey) { mutableStateOf(false) }
-    var wasMemoryCacheHit by remember(effectiveCoverKey) { mutableStateOf(false) }
+    var wasMemoryCacheHit by remember(effectiveCoverKey) { mutableStateOf(isCoverInMemoryCache) }
 
     val effectivePornhubRefreshCallback = onRequestPornhubCoverRefresh ?: pornhubHdCoverState.onRequestHdCover
     LaunchedEffect(scene.id, isSexMexCard, isPornhubCard, primaryCoverUrl, resolvedHdPornhubCover) {
@@ -791,11 +797,18 @@ fun CompactCatalogLinkCard(
 
         Spacer(modifier = Modifier.height(7.dp))
 
+        val titleRowHeightDp = remember(density) {
+            maxOf(19.dp, with(density) { 19.sp.toDp() })
+        }
+        val metaRowHeightDp = remember(density) {
+            maxOf(16.dp, with(density) { 16.sp.toDp() })
+        }
+
         // Line 1: Title & Duration
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 19.dp),
+                .height(titleRowHeightDp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -848,7 +861,7 @@ fun CompactCatalogLinkCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 16.dp),
+                .height(metaRowHeightDp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -896,14 +909,16 @@ fun CompactCatalogLinkCardSkeleton(
     isJavStash: Boolean = false,
     shimmerBrush: Brush? = null,
     phaseProvider: (() -> Float)? = null,
-    cardIndex: Int = 0
+    cardIndex: Int = 0,
+    staggerIndex: Int = cardIndex
 ) {
     AdvancedCatalogLinkCardSkeleton(
         modifier = modifier,
         isJavStash = isJavStash,
         cardIndex = cardIndex,
         shimmerBrush = shimmerBrush,
-        phaseProvider = phaseProvider
+        phaseProvider = phaseProvider,
+        staggerIndex = staggerIndex
     )
 }
 

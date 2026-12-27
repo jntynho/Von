@@ -139,7 +139,6 @@ fun StashSceneDetailsScreen(
     var pendingUnfollowStudioName by rememberSaveable(currentScene.id) { mutableStateOf<String?>(null) }
     var pendingUnfollowStudioId by rememberSaveable(currentScene.id) { mutableStateOf<String?>(null) }
     var pendingUnfollowStudioIsJav by rememberSaveable(currentScene.id) { mutableStateOf(false) }
-    var selectedSexMexPerformerKey by rememberSaveable(currentScene.id) { mutableStateOf<String?>(null) }
     var directPreviewPhotoIndex by rememberSaveable(currentScene.id) { mutableStateOf<Int?>(null) }
 
     val activeSceneDownload by remember(viewModel, currentScene.id) {
@@ -239,8 +238,21 @@ fun StashSceneDetailsScreen(
             .joinToString(",")
     }
 
+    val sceneScrollKey = remember(currentScene.isJavStash, currentScene.id) {
+        "scene_details_${currentScene.isJavStash}_${currentScene.id.trim()}"
+    }
+    val hasSavedScrollOffset = remember(sceneScrollKey) {
+        viewModel.getScrollPosition(sceneScrollKey).first > 0
+    }
+    var isMetadataSettledForScroll by remember(scene.id, scene.isJavStash) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(scene.id, scene.isJavStash) {
+        kotlinx.coroutines.delay(700L)
+        isMetadataSettledForScroll = true
+    }
+
     LaunchedEffect(scene.id) {
-        com.example.ui.components.awaitScreenTransitionSettled(transitionSettledState)
         viewModel.markSceneNotificationsAsRead(scene.id)
     }
 
@@ -249,7 +261,6 @@ fun StashSceneDetailsScreen(
     var lastPhotosetViperEnabled by remember(scene.id) { mutableStateOf<Boolean?>(null) }
 
     LaunchedEffect(scene.id) {
-        com.example.ui.components.awaitScreenTransitionSettled(transitionSettledState)
         val activeSettings = latestSettings
         val baseScene = latestCurrentScene
         if (isCatalogueNativeAvatarScene) {
@@ -415,6 +426,7 @@ fun StashSceneDetailsScreen(
             lastPhotosetPerformerKey = effectivePerformerNamesKey
             lastPhotosetViperEnabled = latestViperGirlsEnabled
             initialPhotosetAttempted = true
+            isMetadataSettledForScroll = true
         }
     }
 
@@ -758,12 +770,6 @@ fun StashSceneDetailsScreen(
             it.id.ifBlank { it.name.trim().lowercase(Locale.US) } == keyVal
         }
     }
-    val selectedSexMexPerformer = remember(selectedSexMexPerformerKey, allPerformers) {
-        val keyVal = selectedSexMexPerformerKey ?: return@remember null
-        allPerformers.firstOrNull {
-            it.id.ifBlank { it.name.trim().lowercase(Locale.US) } == keyVal
-        }
-    }
 
     val formattedDuration = remember(currentScene.durationSeconds) {
         formatDurationSeconds(currentScene.durationSeconds)
@@ -953,8 +959,9 @@ fun StashSceneDetailsScreen(
             }
         ) { paddingValues ->
             val sceneDetailsScrollState = com.example.ui.components.rememberRestorableScrollState(
-                scrollKey = "scene_details_${currentScene.id}",
-                viewModel = viewModel
+                scrollKey = sceneScrollKey,
+                viewModel = viewModel,
+                isReady = !hasSavedScrollOffset || isMetadataSettledForScroll || initialPhotosetAttempted
             )
             Column(
                 modifier = Modifier
@@ -1117,9 +1124,6 @@ fun StashSceneDetailsScreen(
                         onRequestUnfollowPerformer = { perf ->
                             pendingUnfollowPerformerKey = perf.id.ifBlank { perf.name.trim().lowercase(Locale.US) }
                         },
-                        onSelectSexMexPerformer = { perf, _, _ ->
-                            selectedSexMexPerformerKey = perf.id.ifBlank { perf.name.trim().lowercase(Locale.US) }
-                        },
                         headingColor = effectiveTextPrimary,
                         nameColor = effectiveTextPrimary
                     )
@@ -1245,20 +1249,6 @@ fun StashSceneDetailsScreen(
                     )
                 }
             }
-        }
-
-        selectedSexMexPerformer?.let { chosen ->
-            SexMexPerformerBrowseBottomSheet(
-                onDismiss = { selectedSexMexPerformerKey = null },
-                onBrowseStashDb = {
-                    selectedSexMexPerformerKey = null
-                    viewModel.openHomeCatalogActor(currentScene, chosen)
-                },
-                onBrowseSexMex = {
-                    selectedSexMexPerformerKey = null
-                    viewModel.openSexMexPerformer(chosen)
-                }
-            )
         }
 
         pendingUnfollowPerformer?.let { perf ->
@@ -1429,94 +1419,6 @@ private fun SceneDetailsDownloadActionButton(
                     modifier = Modifier.size(iconSize)
                 )
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SexMexPerformerBrowseBottomSheet(
-    onDismiss: () -> Unit,
-    onBrowseStashDb: () -> Unit,
-    onBrowseSexMex: () -> Unit
-) {
-    val accent = LocalAccentColor.current
-    val palette = LocalVaultPalette.current
-    val settingsColors = rememberSettingsColors()
-    val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val circleBg = if (settingsColors.isLight) settingsColors.buttonContainer else palette.cardBg
-
-    SettingsModalBottomSheet(
-        title = stringResource(R.string.scene_details_browse_performer_title),
-        subtitle = stringResource(R.string.scene_details_browse_performer_subtitle),
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        colors = settingsColors,
-        modifier = Modifier.testTag("sexmex_performer_browse_sheet")
-    ) {
-        GroupedCard(colors = settingsColors) {
-            SettingsBottomSheetOptionRow(
-                title = stringResource(R.string.scene_details_browse_stashdb),
-                showChevron = true,
-                colors = settingsColors,
-                leadingContent = {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(settingsColors.buttonContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = appIcon(AppIconRole.STORAGE),
-                            contentDescription = stringResource(R.string.scene_details_source_stashdb),
-                            tint = accent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                },
-                modifier = Modifier.testTag("sexmex_browse_option_stashdb"),
-                onClick = onBrowseStashDb
-            )
-
-            SettingsDivider(colors = settingsColors)
-
-            SettingsBottomSheetOptionRow(
-                title = stringResource(R.string.scene_details_browse_sexmex),
-                showChevron = true,
-                colors = settingsColors,
-                leadingContent = {
-                    val sexMexLogoReq = remember(context) {
-                        ImageRequest.Builder(context)
-                            .data(com.example.network.SexMexScraper.SEXMEX_LOGO_URL)
-                            .size(96, 96)
-                            .crossfade(true)
-                            .build()
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(circleBg)
-                            .border(1.dp, settingsColors.divider, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AsyncImage(
-                            model = sexMexLogoReq,
-                            contentDescription = stringResource(R.string.scene_details_source_sexmex),
-                            placeholder = painterResource(id = R.drawable.ic_sexmex),
-                            error = painterResource(id = R.drawable.ic_sexmex),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(6.dp)
-                        )
-                    }
-                },
-                modifier = Modifier.testTag("sexmex_browse_option_sexmex"),
-                onClick = onBrowseSexMex
-            )
         }
     }
 }

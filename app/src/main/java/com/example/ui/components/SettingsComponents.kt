@@ -984,6 +984,7 @@ fun SettingsCapsuleTextField(
     placeholder: String,
     colors: SettingsColors = rememberSettingsColors(),
     modifier: Modifier = Modifier,
+    height: Dp = 50.dp,
     containerColor: Color = colors.fieldContainer,
     isError: Boolean = false,
     leadingIcon: (@Composable () -> Unit)? = null,
@@ -1018,7 +1019,7 @@ fun SettingsCapsuleTextField(
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         modifier = modifier
-            .height(50.dp)
+            .height(height)
             .clip(CircleShape)
             .background(containerColor)
             .border(width = 1.2.dp, color = borderColor, shape = CircleShape)

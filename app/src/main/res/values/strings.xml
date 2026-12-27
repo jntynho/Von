@@ -33,7 +33,7 @@
     <string name="settings_filter_excluded_keywords_placeholder">Add keyword or phrase…</string>
     <string name="settings_filter_excluded_keywords_add_cd">Add excluded keyword</string>
     <string name="settings_filter_excluded_keywords_remove_cd">Remove %1$s</string>
-    <string name="settings_filter_excluded_keywords_empty">No keywords added. Add a keyword or tap Reset to restore defaults.</string>
+    <string name="settings_filter_excluded_keywords_empty">No keywords added yet.</string>
     <string name="settings_filter_excluded_keywords_error_short">Enter at least %1$d characters</string>
     <string name="settings_filter_excluded_keywords_error_long">Maximum %1$d characters per keyword</string>
     <string name="settings_filter_excluded_keywords_error_duplicate">Keyword is already in the list</string>
@@ -332,12 +332,6 @@
     <string name="scene_details_unfollow_studio_subtitle">Are you sure you want to remove %1$s from saved studios?</string>
     <string name="scene_details_unfollow_confirm">Remove / Unfollow</string>
     <string name="scene_details_cancel">Cancel</string>
-    <string name="scene_details_browse_performer_title">Browse Performer</string>
-    <string name="scene_details_browse_performer_subtitle">Choose a source catalog</string>
-    <string name="scene_details_browse_stashdb">Browse on StashDB</string>
-    <string name="scene_details_browse_sexmex">Browse on SexMex</string>
-    <string name="scene_details_source_stashdb">StashDB</string>
-    <string name="scene_details_source_sexmex">SexMex</string>
     <string name="saved_screen_title">Saved</string>
     <string name="saved_screen_select_scenes_title">Select Scenes</string>
     <string name="saved_screen_selected_count">%1$d Selected</string>
@@ -389,10 +383,10 @@
     <string name="saved_direct_play_menu_subtitle">Play a video file from your device or stream a direct link</string>
     <string name="saved_direct_play_url_title">External Stream Link</string>
     <string name="saved_direct_play_url_subtitle">Paste any video link, live stream, RTSP, HLS/DASH, webpage video, or magnet</string>
-    <string name="saved_direct_play_local_title">Play from Device Files</string>
-    <string name="saved_direct_play_local_subtitle">Pick a local video file and play immediately</string>
-    <string name="saved_direct_play_external_title">Play External Stream URL</string>
-    <string name="saved_direct_play_external_subtitle">Play any external stream, video link, RTSP, or magnet</string>
+    <string name="saved_direct_play_local_title">Device Files</string>
+    <string name="saved_direct_play_local_subtitle">Choose a video from your device</string>
+    <string name="saved_direct_play_external_title">Stream URL</string>
+    <string name="saved_direct_play_external_subtitle">Play a direct stream, link, or magnet</string>
     <string name="saved_direct_play_placeholder">Paste stream link</string>
     <string name="saved_direct_play_clear_cd">Clear URL</string>
     <string name="saved_direct_play_paste_cd">Paste URL</string>

@@ -1,6 +1,7 @@
 package com.example.ui.theme.icons
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -9,7 +10,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 private val IconsaxInk = SolidColor(Color(0xFF292D32))
-private val iconCache = arrayOfNulls<ImageVector>(289)
+private val iconCache = arrayOfNulls<ImageVector>(316)
 
 private fun fillIcon(idx: Int, name: String, vararg paths: String): ImageVector {
     iconCache[idx]?.let { return it }
@@ -22,6 +23,25 @@ private fun fillIcon(idx: Int, name: String, vararg paths: String): ImageVector 
     )
     for (p in paths) {
         builder.addPath(pathData = addPathNodes(p), fill = IconsaxInk)
+    }
+    return builder.build().also { iconCache[idx] = it }
+}
+
+private fun fillIconEvenOdd(idx: Int, name: String, vararg paths: String): ImageVector {
+    iconCache[idx]?.let { return it }
+    val builder = ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    )
+    for (p in paths) {
+        builder.addPath(
+            pathData = addPathNodes(p),
+            pathFillType = PathFillType.EvenOdd,
+            fill = IconsaxInk
+        )
     }
     return builder.build().also { iconCache[idx] = it }
 }
@@ -141,6 +161,14 @@ internal object Iconsax {
         val VideoVertical: ImageVector get() = fillIcon(286, "Outline.VideoVertical", "M15,22.75H9c-5.43,0 -7.75,-2.32 -7.75,-7.75V9c0,-5.43 2.32,-7.75 7.75,-7.75h6c5.43,0 7.75,2.32 7.75,7.75v6c0,5.43 -2.32,7.75 -7.75,7.75m-6,-20C4.39,2.75 2.75,4.39 2.75,9v6c0,4.61 1.64,6.25 6.25,6.25h6c4.61,0 6.25,-1.64 6.25,-6.25V9c0,-4.61 -1.64,-6.25 -6.25,-6.25Z", "M6.89,22.23a0.76,0.76 0 0 1 -0.75,-0.75V2.52a0.75,0.75 0 1 1 1.5,0v18.96a0.75,0.75 0 0 1 -0.75,0.75m10,0a0.76,0.76 0 0 1 -0.75,-0.75V2.52c0,-0.41 0.34,-0.75 0.75,-0.75s0.75,0.34 0.75,0.75v18.96a0.75,0.75 0 0 1 -0.75,0.75", "M6.89,7.72H2.54c-0.41,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75h4.35c0.41,0 0.75,0.34 0.75,0.75S7.3,7.72 6.89,7.72m0,5.03H2.03c-0.4,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75H6.9c0.41,0 0.75,0.34 0.75,0.75S7.3,12.75 6.9,12.75m0,4.97H2.48c-0.41,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75h4.41c0.41,0 0.75,0.34 0.75,0.75s-0.34,0.75 -0.75,0.75m15,-10h-4.35c-0.41,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75h4.35c0.41,0 0.75,0.34 0.75,0.75s-0.34,0.75 -0.75,0.75m0,5.03h-4.86c-0.4,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75h4.86c0.41,0 0.75,0.34 0.75,0.75s-0.34,0.75 -0.75,0.75", "M16.97,12.75h-11c-0.41,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75h11a0.75,0.75 0 1 1 0,1.5m4.92,4.97h-4.41c-0.41,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75h4.41c0.41,0 0.75,0.34 0.75,0.75s-0.34,0.75 -0.75,0.75")
         val VolumeSlash: ImageVector get() = fillIcon(287, "Outline.VolumeSlash", "M7,17.75H5c-2.42,0 -3.75,-1.33 -3.75,-3.75v-4c0,-2.42 1.33,-3.75 3.75,-3.75h1.43a1.3,1.3 0 0 0 0.66,-0.19l2.92,-1.83c1.46,-0.91 2.88,-1.08 4,-0.46s1.73,1.91 1.73,3.64v0.96c0,0.41 -0.34,0.75 -0.75,0.75s-0.75,-0.34 -0.75,-0.75V7.41c0,-1.14 -0.35,-1.99 -0.96,-2.32c-0.61,-0.34 -1.51,-0.19 -2.48,0.42L7.88,7.33a2.7,2.7 0 0 1 -1.45,0.42H5c-1.58,0 -2.25,0.67 -2.25,2.25v4c0,1.58 0.67,2.25 2.25,2.25h2c0.41,0 0.75,0.34 0.75,0.75S7.41,17.75 7,17.75m5.55,2.84a5,5 0 0 1 -2.53,-0.83a0.75,0.75 0 1 1 0.8,-1.27c0.96,0.6 1.86,0.76 2.47,0.42s0.96,-1.19 0.96,-2.32v-3.64c0,-0.41 0.34,-0.75 0.75,-0.75s0.75,0.34 0.75,0.75v3.64c0,1.72 -0.62,3.02 -1.73,3.64a3,3 0 0 1 -1.47,0.36M18,16.75a0.75,0.75 0 0 1 -0.6,-1.2a5.9,5.9 0 0 0 0.72,-5.84a0.75,0.75 0 0 1 0.4,-0.98a0.75,0.75 0 0 1 0.98,0.4a7.5,7.5 0 0 1 -0.9,7.33a0.8,0.8 0 0 1 -0.6,0.29", "M19.83,19.25a0.75,0.75 0 0 1 -0.6,-1.2a10.1,10.1 0 0 0 1.23,-9.96a0.75,0.75 0 0 1 0.4,-0.98a0.75,0.75 0 0 1 0.98,0.4a11.6,11.6 0 0 1 -1.41,11.44a0.7,0.7 0 0 1 -0.6,0.3M2,22.75a0.7,0.7 0 0 1 -0.53,-0.22a0.75,0.75 0 0 1 0,-1.06l20,-20a0.75,0.75 0 0 1 1.06,0a0.75,0.75 0 0 1 0,1.06l-20,20A0.7,0.7 0 0 1 2,22.75")
         val WarningTwo: ImageVector get() = fillIcon(288, "Outline.WarningTwo", "M12,13.75A0.76,0.76 0 0 1 11.25,13V7.75C11.25,7.34 11.59,7 12,7s0.75,0.34 0.75,0.75V13A0.76,0.76 0 0 1 12,13.75m0,3.5a1,1 0 0 1 -0.71,-0.29a2,2 0 0 1 -0.22,-0.33A1,1 0 0 1 11,16.25a1,1 0 0 1 0.29,-0.71a1.05,1.05 0 0 1 1.42,0A1,1 0 0 1 13,16.25q0,0.2 -0.08,0.38a1,1 0 0 1 -0.21,0.33A1,1 0 0 1 12,17.25", "M12,22.75a4,4 0 0 1 -1.95,-0.52L4.11,18.8a3.9,3.9 0 0 1 -1.95,-3.38V8.58A3.9,3.9 0 0 1 4.11,5.2l5.94,-3.43a3.9,3.9 0 0 1 3.9,0l5.94,3.43a3.9,3.9 0 0 1 1.95,3.38v6.84a3.9,3.9 0 0 1 -1.95,3.38l-5.94,3.43A4,4 0 0 1 12,22.75m0,-20a2.5,2.5 0 0 0 -1.2,0.32L4.86,6.5a2.4,2.4 0 0 0 -1.2,2.08v6.84a2.4,2.4 0 0 0 1.2,2.08l5.94,3.43a2.4,2.4 0 0 0 2.39,0l5.94,-3.43a2.4,2.4 0 0 0 1.2,-2.08V8.58a2.4,2.4 0 0 0 -1.2,-2.08l-5.94,-3.43A2.4,2.4 0 0 0 12,2.75")
+        val Folder: ImageVector get() = strokeIcon(289, "Outline.Folder", StrokeSpec("M22,11V17c0,4 -1,5 -5,5H7c-4,0 -5,-1 -5,-5V7c0,-4 1,-5 5,-5h1.5c1.5,0 1.83,0.44 2.4,1.2l1.5,2c0.38,0.5 0.6,0.8 1.6,0.8h3c4,0 5,1 5,5Z", 1.5f, true, true, 10f))
+        val InfoCircle: ImageVector get() = strokeIcon(290, "Outline.InfoCircle", StrokeSpec("M12,22c5.5,0 10,-4.5 10,-10S17.5,2 12,2S2,6.5 2,12S6.5,22 12,22ZM12,11v5", 1.5f, true, true, 10f), StrokeSpec("M12,8Z", 2.1f, true, true, 10f))
+        val Monitor: ImageVector get() = strokeIcon(291, "Outline.Monitor", StrokeSpec("M6.44,2h11.11C21.11,2 22,2.89 22,6.44v6.33c0,3.56 -0.89,4.44 -4.44,4.44H6.44C2.89,17.22 2,16.33 2,12.78V6.44C2,2.89 2.89,2 6.44,2ZM12,17.22V22M2,13h20M7.5,22h9", 1.5f, true, true, 10f))
+        val PaperclipTwo: ImageVector get() = strokeIcon(292, "Outline.PaperclipTwo", StrokeSpec("M14.33,11.09 L9.74,15.68 A1.5,1.5 0 0,1 7.62,13.56 L15.04,6.14 A3.0,3.0 0 0,1 19.28,10.38 L11.86,17.81 A4.5,4.5 0 0,1 5.49,11.44 L10.09,6.84", 1.5f, true, true, 10f))
+        val CornerTopLeft: ImageVector get() = strokeIcon(301, "Outline.CornerTopLeft", StrokeSpec("M9,22h6c5,0 7,-2 7,-7V9c0,-5 -2,-7 -7,-7H9C4,2 2,4 2,9v6c0,5 2,7 7,7Z", 1.5f, true, true, 4f), StrokeSpec("M7.5,7.5l9,9M12.33,7.5H7.5v4.83", 1.5f, true, true, 4f))
+        val CornerTopRight: ImageVector get() = strokeIcon(302, "Outline.CornerTopRight", StrokeSpec("M9,22h6c5,0 7,-2 7,-7V9c0,-5 -2,-7 -7,-7H9C4,2 2,4 2,9v6c0,5 2,7 7,7Z", 1.5f, true, true, 4f), StrokeSpec("M16.5,7.5l-9,9M11.67,7.5H16.5v4.83", 1.5f, true, true, 4f))
+        val CornerBottomLeft: ImageVector get() = strokeIcon(303, "Outline.CornerBottomLeft", StrokeSpec("M9,22h6c5,0 7,-2 7,-7V9c0,-5 -2,-7 -7,-7H9C4,2 2,4 2,9v6c0,5 2,7 7,7Z", 1.5f, true, true, 4f), StrokeSpec("M7.5,16.5l9,-9M12.33,16.5H7.5v-4.83", 1.5f, true, true, 4f))
+        val CornerBottomRight: ImageVector get() = strokeIcon(304, "Outline.CornerBottomRight", StrokeSpec("M9,22h6c5,0 7,-2 7,-7V9c0,-5 -2,-7 -7,-7H9C4,2 2,4 2,9v6c0,5 2,7 7,7Z", 1.5f, true, true, 4f), StrokeSpec("M16.5,16.5l-9,-9M11.67,16.5H16.5v-4.83", 1.5f, true, true, 4f))
     }
     object Broken {
         val AddCircle: ImageVector get() = strokeIcon(96, "Broken.AddCircle", StrokeSpec("M12,16V8m2.99,4H16m-8,0h3.81M12,16V8M4,6a10,10 0 1 0 3.97,-3.15", 1.5f, true, true, 4f))
@@ -226,6 +254,14 @@ internal object Iconsax {
         val VideoVertical: ImageVector get() = strokeIcon(189, "Broken.VideoVertical", StrokeSpec("M9,2C4,2 2,4 2,9v6c0,5 2,7 7,7h6c5,0 7,-2 7,-7V9c0,-5 -2,-7 -7,-7h-2.02M6.89,2.52v18.96m10,-18.96v18.96m-10,-14.51H2.54M6.89,12H2.03m4.86,4.97H2.48m19.41,-10h-4.35M21.89,12h-4.86m-0.06,0h-11m15.92,4.97h-4.41", 1.5f, true, true, 4f))
         val VolumeSlash: ImageVector get() = strokeIcon(190, "Broken.VolumeSlash", StrokeSpec("M2,14q0,3 3,3h2m8,-8.63V7.41c0,-2.98 -2.07,-4.12 -4.59,-2.54L7.49,6.7A2,2 0 0 1 6.43,7H5q-3,0 -3,3m8.41,9.13c2.52,1.58 4.59,0.43 4.59,-2.54v-3.64m3.81,-3.53A6.7,6.7 0 0 1 18,16m2.78,1a11,11 0 0 1 -0.94,1.5m1.3,-10.7a11,11 0 0 1 0.67,6.2M22,2L2,22", 1.5f, true, true, 4f))
         val WarningTwo: ImageVector get() = strokeIcon(191, "Broken.WarningTwo", StrokeSpec("M12,7.75V13M2.92,8.58c0,-1.12 0.6,-2.16 1.57,-2.73l5.94,-3.43a3.2,3.2 0 0 1 3.15,0l5.94,3.43a3.2,3.2 0 0 1 1.57,2.73v6.84c0,1.12 -0.6,2.16 -1.57,2.73l-5.94,3.43a3.2,3.2 0 0 1 -3.15,0l-5.94,-3.43a3.2,3.2 0 0 1 -1.57,-2.73v-2.76", 1.5f, true, true, 4f), StrokeSpec("M12,16.2v0.1", 2f, true, true, 4f))
+        val Folder: ImageVector get() = strokeIcon(293, "Broken.Folder", StrokeSpec("M2,13.02V7c0,-4 1,-5 5,-5h1.5c1.5,0 1.83,0.44 2.4,1.2l1.5,2c0.38,0.5 0.6,0.8 1.6,0.8h3c4,0 5,1 5,5v6c0,4 -1,5 -5,5H7c-4,0 -5,-1 -5,-5", 1.5f, true, true, 10f))
+        val InfoCircle: ImageVector get() = strokeIcon(294, "Broken.InfoCircle", StrokeSpec("M4,6a10,10 0 1 0 3.97,-3.15M12,11v5", 1.5f, true, true, 10f), StrokeSpec("M12,8Z", 2.1f, true, true, 10f))
+        val Monitor: ImageVector get() = strokeIcon(295, "Broken.Monitor", StrokeSpec("M22,10.97v1.81c0,3.56 -0.89,4.44 -4.44,4.44H6.44C2.89,17.22 2,16.33 2,12.78V6.44C2,2.89 2.89,2 6.44,2h11.11C21.11,2 22,2.89 22,6.44M12,17.22V22M2,13h20M7.5,22h9", 1.5f, true, true, 10f))
+        val PaperclipTwo: ImageVector get() = strokeIcon(296, "Broken.PaperclipTwo", StrokeSpec("M14.33,11.09 L9.74,15.68 A1.5,1.5 0 0,1 7.62,13.56 L15.04,6.14 A3.0,3.0 0 0,1 19.28,10.38 L16.65,13.02M14.53,15.14 L11.86,17.81 A4.5,4.5 0 0,1 5.49,11.44 L10.09,6.84", 1.5f, true, true, 10f))
+        val CornerTopLeft: ImageVector get() = strokeIcon(305, "Broken.CornerTopLeft", StrokeSpec("M2,12.95V15c0,5 2,7 7,7h6c5,0 7,-2 7,-7V9c0,-5 -2,-7 -7,-7H9C4,2 2,4 2,9", 1.5f, true, true, 4f), StrokeSpec("M7.5,7.5l9,9M12.33,7.5H7.5v4.83", 1.5f, true, true, 4f))
+        val CornerTopRight: ImageVector get() = strokeIcon(306, "Broken.CornerTopRight", StrokeSpec("M2,12.95V15c0,5 2,7 7,7h6c5,0 7,-2 7,-7V9c0,-5 -2,-7 -7,-7H9C4,2 2,4 2,9", 1.5f, true, true, 4f), StrokeSpec("M16.5,7.5l-9,9M11.67,7.5H16.5v4.83", 1.5f, true, true, 4f))
+        val CornerBottomLeft: ImageVector get() = strokeIcon(307, "Broken.CornerBottomLeft", StrokeSpec("M2,12.95V15c0,5 2,7 7,7h6c5,0 7,-2 7,-7V9c0,-5 -2,-7 -7,-7H9C4,2 2,4 2,9", 1.5f, true, true, 4f), StrokeSpec("M7.5,16.5l9,-9M12.33,16.5H7.5v-4.83", 1.5f, true, true, 4f))
+        val CornerBottomRight: ImageVector get() = strokeIcon(308, "Broken.CornerBottomRight", StrokeSpec("M2,12.95V15c0,5 2,7 7,7h6c5,0 7,-2 7,-7V9c0,-5 -2,-7 -7,-7H9C4,2 2,4 2,9", 1.5f, true, true, 4f), StrokeSpec("M16.5,16.5l-9,-9M11.67,16.5H16.5v-4.83", 1.5f, true, true, 4f))
     }
     object Bold {
         val AddCircle: ImageVector get() = fillIcon(0, "Bold.AddCircle", "M12,2C6.49,2 2,6.49 2,12s4.49,10 10,10s10,-4.49 10,-10S17.51,2 12,2m4,10.75h-3.25V16c0,0.41 -0.34,0.75 -0.75,0.75s-0.75,-0.34 -0.75,-0.75v-3.25H8c-0.41,0 -0.75,-0.34 -0.75,-0.75S7.59,11.25 8,11.25h3.25V8c0,-0.41 0.34,-0.75 0.75,-0.75S12.75,7.59 12.75,8v3.25H16c0.41,0 0.75,0.34 0.75,0.75s-0.34,0.75 -0.75,0.75")
@@ -311,6 +347,14 @@ internal object Iconsax {
         val VolumeHigh: ImageVector get() = fillIcon(93, "Bold.VolumeHigh", "M18,16.75a0.75,0.75 0 0 1 -0.6,-1.2a5.9,5.9 0 0 0 0,-7.1a0.75,0.75 0 0 1 1.2,-0.9a7.5,7.5 0 0 1 0,8.9a0.7,0.7 0 0 1 -0.6,0.3", "M19.83,19.25a0.75,0.75 0 0 1 -0.6,-1.2a10.1,10.1 0 0 0 0,-12.1a0.75,0.75 0 0 1 1.2,-0.9a11.6,11.6 0 0 1 0,13.9a0.7,0.7 0 0 1 -0.6,0.3M14.02,3.78c-1.12,-0.62 -2.55,-0.46 -4.01,0.45L7.09,6.06a1.3,1.3 0 0 1 -0.66,0.2H5c-2.42,0 -3.75,1.32 -3.75,3.74v4c0,2.42 1.33,3.75 3.75,3.75h1.43a1.3,1.3 0 0 1 0.66,0.2l2.92,1.82a5,5 0 0 0 2.54,0.82a3,3 0 0 0 1.47,-0.37c1.11,-0.62 1.73,-1.9 1.73,-3.63V7.41c0,-1.72 -0.62,-3 -1.73,-3.63")
         val VolumeSlash: ImageVector get() = fillIcon(94, "Bold.VolumeSlash", "M18,16.75a0.75,0.75 0 0 1 -0.6,-1.2a5.9,5.9 0 0 0 0.72,-5.84a0.75,0.75 0 0 1 0.4,-0.98a0.75,0.75 0 0 1 0.98,0.4a7.5,7.5 0 0 1 -0.9,7.33a0.8,0.8 0 0 1 -0.6,0.29", "M19.83,19.25a0.75,0.75 0 0 1 -0.6,-1.2a10.1,10.1 0 0 0 1.23,-9.96a0.75,0.75 0 0 1 0.4,-0.98a0.75,0.75 0 0 1 0.98,0.4a11.6,11.6 0 0 1 -1.41,11.44a0.7,0.7 0 0 1 -0.6,0.3m-5.79,-6.3a1,1 0 0 1 1.71,0.72v2.93c0,1.72 -0.62,3 -1.73,3.63a3,3 0 0 1 -1.47,0.37a5,5 0 0 1 -2.54,-0.82l-0.64,-0.4a1,1 0 0 1 -0.18,-1.55Zm7.73,-10.72a0.77,0.77 0 0 0 -1.09,0l-4.95,4.95c-0.06,-1.6 -0.66,-2.8 -1.72,-3.4c-1.12,-0.61 -2.55,-0.45 -4.01,0.46L7.09,6.06a1.3,1.3 0 0 1 -0.66,0.19H5c-2.42,0 -3.75,1.33 -3.75,3.75v4c0,2.42 1.33,3.75 3.75,3.75h0.16l-2.94,2.94a0.77,0.77 0 0 0 0,1.09A1,1 0 0 0 2.77,22q0.3,0 0.54,-0.23L21.77,3.3a0.74,0.74 0 0 0 0,-1.08")
         val WarningTwo: ImageVector get() = fillIcon(95, "Bold.WarningTwo", "M19.51,5.85l-5.94,-3.43a3.2,3.2 0 0 0 -3.15,0L4.49,5.85a3.2,3.2 0 0 0 -1.57,2.73v6.84c0,1.12 0.6,2.16 1.57,2.73l5.94,3.43a3.2,3.2 0 0 0 3.15,0l5.94,-3.43a3.2,3.2 0 0 0 1.57,-2.73V8.58a3.2,3.2 0 0 0 -1.58,-2.73m-8.26,1.9C11.25,7.34 11.59,7 12,7s0.75,0.34 0.75,0.75V13c0,0.41 -0.34,0.75 -0.75,0.75s-0.75,-0.34 -0.75,-0.75Zm1.67,8.88a1,1 0 0 1 -0.21,0.33a1,1 0 0 1 -1.09,0.21a1,1 0 0 1 -0.33,-0.21a2,2 0 0 1 -0.22,-0.33A1,1 0 0 1 11,16.25a1,1 0 0 1 0.29,-0.71a1,1 0 0 1 0.33,-0.21a1,1 0 0 1 1.09,0.21a1,1 0 0 1 0.21,0.33A1,1 0 0 1 13,16.25a1,1 0 0 1 -0.08,0.38")
+        val Folder: ImageVector get() = fillIcon(297, "Bold.Folder", "M22,11v6c0,4 -1,5 -5,5H7c-4,0 -5,-1 -5,-5V7c0,-4 1,-5 5,-5h1.5c1.5,0 1.83,0.44 2.4,1.2l1.5,2c0.38,0.5 0.6,0.8 1.6,0.8h3c4,0 5,1 5,5Z")
+        val InfoCircle: ImageVector get() = fillIconEvenOdd(298, "Bold.InfoCircle", "M12,2C6.49,2 2,6.49 2,12s4.49,10 10,10s10,-4.49 10,-10S17.51,2 12,2ZM12,7.15a1.05,1.05 0 1 1 0,2.1a1.05,1.05 0 0 1 0,-2.1ZM12.75,16c0,0.41 -0.34,0.75 -0.75,0.75s-0.75,-0.34 -0.75,-0.75v-4.75c0,-0.41 0.34,-0.75 0.75,-0.75s0.75,0.34 0.75,0.75Z")
+        val Monitor: ImageVector get() = fillIcon(299, "Bold.Monitor", "M17.56,2H6.44C2.89,2 2,2.89 2,6.44v5.81h20V6.44C22,2.89 21.11,2 17.56,2Z", "M2,13.75c0.14,2.87 1.15,3.72 4.44,3.72h4.81v3.78H7.5c-0.41,0 -0.75,0.34 -0.75,0.75s0.34,0.75 0.75,0.75h9c0.41,0 0.75,-0.34 0.75,-0.75s-0.34,-0.75 -0.75,-0.75h-3.75v-3.78h4.81c3.29,0 4.3,-0.85 4.44,-3.72Z")
+        val PaperclipTwo: ImageVector get() = strokeIcon(300, "Bold.PaperclipTwo", StrokeSpec("M14.33,11.09 L9.74,15.68 A1.5,1.5 0 0,1 7.62,13.56 L15.04,6.14 A3.0,3.0 0 0,1 19.28,10.38 L11.86,17.81 A4.5,4.5 0 0,1 5.49,11.44 L10.09,6.84", 2.1f, true, true, 10f))
+        val CornerTopLeft: ImageVector get() = fillIconEvenOdd(309, "Bold.CornerTopLeft", "M16.19,2H7.81C4.17,2 2,4.17 2,7.81v8.37C2,19.83 4.17,22 7.81,22h8.37c3.64,0 5.81,-2.17 5.81,-5.81V7.81C22,4.17 19.83,2 16.19,2Z", "M6.75,12.33c0,0.41 0.34,0.75 0.75,0.75s0.75,-0.34 0.75,-0.75V9.31l7.72,7.72q0.24,0.22 0.53,0.22c0.29,0 0.38,-0.07 0.53,-0.22a0.75,0.75 0 0 0 0,-1.06l-7.72,-7.72h3.02c0.41,0 0.75,-0.34 0.75,-0.75s-0.34,-0.75 -0.75,-0.75H7.5a0.76,0.76 0 0 0 -0.75,0.75Z")
+        val CornerTopRight: ImageVector get() = fillIconEvenOdd(310, "Bold.CornerTopRight", "M16.19,2H7.81C4.17,2 2,4.17 2,7.81v8.37C2,19.83 4.17,22 7.81,22h8.37c3.64,0 5.81,-2.17 5.81,-5.81V7.81C22,4.17 19.83,2 16.19,2Z", "M17.25,12.33c0,0.41 -0.34,0.75 -0.75,0.75s-0.75,-0.34 -0.75,-0.75V9.31l-7.72,7.72q-0.24,0.22 -0.53,0.22c-0.29,0 -0.38,-0.07 -0.53,-0.22a0.75,0.75 0 0 1 0,-1.06l7.72,-7.72h-3.02c-0.41,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75h4.83a0.76,0.76 0 0 1 0.75,0.75Z")
+        val CornerBottomLeft: ImageVector get() = fillIconEvenOdd(311, "Bold.CornerBottomLeft", "M16.19,2H7.81C4.17,2 2,4.17 2,7.81v8.37C2,19.83 4.17,22 7.81,22h8.37c3.64,0 5.81,-2.17 5.81,-5.81V7.81C22,4.17 19.83,2 16.19,2Z", "M6.75,11.67c0,-0.41 0.34,-0.75 0.75,-0.75s0.75,0.34 0.75,0.75v3.02l7.72,-7.72q0.24,-0.22 0.53,-0.22c0.29,0 0.38,0.07 0.53,0.22a0.75,0.75 0 0 1 0,1.06l-7.72,7.72h3.02c0.41,0 0.75,0.34 0.75,0.75s-0.34,0.75 -0.75,0.75H7.5a0.76,0.76 0 0 1 -0.75,-0.75Z")
+        val CornerBottomRight: ImageVector get() = fillIconEvenOdd(312, "Bold.CornerBottomRight", "M16.19,2H7.81C4.17,2 2,4.17 2,7.81v8.37C2,19.83 4.17,22 7.81,22h8.37c3.64,0 5.81,-2.17 5.81,-5.81V7.81C22,4.17 19.83,2 16.19,2Z", "M17.25,11.67c0,-0.41 -0.34,-0.75 -0.75,-0.75s-0.75,0.34 -0.75,0.75v3.02l-7.72,-7.72q-0.24,-0.22 -0.53,-0.22c-0.29,0 -0.38,0.07 -0.53,0.22a0.75,0.75 0 0 0 0,1.06l7.72,7.72h-3.02c-0.41,0 -0.75,0.34 -0.75,0.75s0.34,0.75 0.75,0.75h4.83a0.76,0.76 0 0 0 0.75,-0.75Z")
     }
     object Linear {
         val Translate: ImageVector get() = strokeIcon(192, "Linear.Translate", StrokeSpec("M19.06,18.67l-2.14,-4.27l-2.14,4.27m0.39,-0.76h3.52", 1.5f, true, true, 4f), StrokeSpec("M16.92,22a5.08,5.08 0 1 1 0,-10.16a5.08,5.08 0 0 1 0,10.16M5.02,2h3.92q3.1,0 3.02,3.02v3.92q0.08,3.1 -3.02,3.02H5.02Q1.99,12.03 2,8.93V5.01Q2,2 5.02,2m3.99,3.85H4.95m2.02,-0.68v0.68", 1.5f, true, true, 4f), StrokeSpec("M7.99,5.84a3.1,3.1 0 0 1 -3.05,3.17", 1.5f, true, true, 4f), StrokeSpec("M9.01,9.01A2.3,2.3 0 0 1 7.16,8M2,15a7,7 0 0 0 7,7l-1.05,-1.75M22,9a7,7 0 0 0 -7,-7l1.05,1.75", 1.5f, true, true, 4f))

@@ -88,7 +88,6 @@ fun SettingsDisplayThemeColorsPage(
     }
     val tintStrength by com.example.ui.theme.ThemeTintPreferences.tintStrength.collectAsState()
     val accentCardBadges by CardBadgeAccentPreferences.useAccent.collectAsStateWithLifecycle()
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     val clampedAnimationMs = animationDurationMs.coerceIn(AppMotion.MinDurationMs, AppMotion.MaxDurationMs)
     var draftAnimationMs by remember(clampedAnimationMs) { mutableStateOf(clampedAnimationMs) }
@@ -116,7 +115,6 @@ fun SettingsDisplayThemeColorsPage(
             settingsColors = settingsColors,
             onSelectStrength = { strength ->
                 if (tintStrength != strength) {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                     com.example.ui.theme.ThemeTintPreferences.setTintStrength(context, strength)
                 }
             }
@@ -182,7 +180,7 @@ fun SettingsDisplayThemeColorsPage(
                         val isHeroOn = heroModeEnabled && heroCatalogCount >= com.example.data.util.HeroModePolicy.MIN_CATALOGUES
                         SettingsRow(
                             title = stringResource(id = R.string.hero_mode_title),
-                            iconRole = AppIconRole.STAR,
+                            iconRole = AppIconRole.HERO_MODE,
                             trailing = {
                                 SettingsValueChevron(
                                     value = stringResource(
@@ -201,7 +199,7 @@ fun SettingsDisplayThemeColorsPage(
                     if (onOpenSceneDetails != null) {
                         SettingsRow(
                             title = "Scene Details",
-                            iconRole = AppIconRole.VIDEOCAM,
+                            iconRole = AppIconRole.INFO_CIRCLE,
                             trailing = { SettingsNavigationChevron() },
                             onClick = onOpenSceneDetails,
                             modifier = Modifier.testTag("settings_display_scene_details_row")

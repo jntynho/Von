@@ -1,11 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,7 +29,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.border
 import com.example.R
 import com.example.data.util.CompilationFilterPolicy
 import com.example.ui.theme.LocalAccentColor
@@ -82,14 +78,31 @@ fun SettingsFilterSection(
         )
     }
 
+    @Suppress("UNUSED_PARAMETER") val unusedReset = onResetCompilationKeywords
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(SettingsTokens.GroupSpacing)
     ) {
-        // 1. Performers Filter
+        // 1. General Content & Release Filters
         Column {
-            SettingsSectionHeader(text = "Performers")
+            SettingsSectionHeader(text = "General")
             GroupedCard {
+                if (showUpcomingReleasesToggle) {
+                    SettingsRow(
+                        title = "Hide Upcoming Releases",
+                        trailing = {
+                            AppSwitch(
+                                checked = hideUpcomingJavScenes,
+                                onCheckedChange = onHideUpcomingJavScenesChange,
+                                modifier = Modifier.testTag("hide_upcoming_scenes_switch")
+                            )
+                        },
+                        onClick = { onHideUpcomingJavScenesChange(!hideUpcomingJavScenes) },
+                        modifier = Modifier.testTag("hide_upcoming_scenes_row")
+                    )
+                    SettingsDivider()
+                }
                 SettingsRow(
                     title = "Block Male Performers",
                     trailing = {
@@ -104,12 +117,9 @@ fun SettingsFilterSection(
             }
         }
 
-        // 2. StashDB Scenes Filter
+        // 2. StashDB Scenes Keyword Filter
         val sanitizedKeywords = remember(compilationExcludedKeywords) {
             CompilationFilterPolicy.sanitizeKeywords(compilationExcludedKeywords)
-        }
-        val isDefaultKeywords = remember(sanitizedKeywords) {
-            CompilationFilterPolicy.isDefaultKeywords(sanitizedKeywords)
         }
         var draftKeyword by rememberSaveable { mutableStateOf("") }
         var inlineKeywordError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -157,6 +167,7 @@ fun SettingsFilterSection(
         }
 
         val accent = LocalAccentColor.current
+        val keywordsScrollState = rememberScrollState()
 
         Column {
             SettingsSectionHeader(
@@ -243,72 +254,12 @@ fun SettingsFilterSection(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(settingsColors.fieldContainer.copy(alpha = if (settingsColors.isLight) 0.35f else 0.28f))
                                 .padding(
                                     horizontal = SettingsTokens.RowHorizontalPadding,
-                                    vertical = 14.dp
+                                    vertical = 12.dp
                                 ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 32.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.settings_filter_excluded_keywords_label,
-                                        sanitizedKeywords.size
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = settingsColors.textSecondary
-                                )
-                                AnimatedVisibility(
-                                    visible = !isDefaultKeywords,
-                                    enter = AppMotion.DefaultFadeIn + expandHorizontally(
-                                        animationSpec = AppMotion.DefaultIntSizeSpec,
-                                        expandFrom = Alignment.End
-                                    ),
-                                    exit = AppMotion.DefaultFadeOut + shrinkHorizontally(
-                                        animationSpec = AppMotion.DefaultIntSizeSpec,
-                                        shrinkTowards = Alignment.End
-                                    ),
-                                    label = "reset_keywords_visibility"
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .clip(CircleShape)
-                                            .clickable(role = Role.Button) {
-                                                inlineKeywordError = null
-                                                onResetCompilationKeywords()
-                                            }
-                                            .testTag("reset_compilation_keywords_button"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(settingsColors.buttonContainer)
-                                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.settings_filter_excluded_keywords_reset),
-                                                color = settingsColors.textPrimary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -326,6 +277,7 @@ fun SettingsFilterSection(
                                     },
                                     placeholder = stringResource(R.string.settings_filter_excluded_keywords_placeholder),
                                     colors = settingsColors,
+                                    height = 48.dp,
                                     isError = inlineKeywordError != null,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(onDone = { submitKeyword() }),
@@ -335,34 +287,37 @@ fun SettingsFilterSection(
                                 )
 
                                 val canSubmit = draftKeyword.trim().isNotEmpty()
-                                IconButton(
-                                    onClick = submitKeyword,
-                                    enabled = canSubmit,
-                                    modifier = Modifier.testTag("add_compilation_keyword_button")
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (canSubmit) accent
-                                                else settingsColors.buttonContainer
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = appIcon(AppIconRole.ADD),
-                                            contentDescription = stringResource(
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (canSubmit) accent
+                                            else settingsColors.buttonContainer
+                                        )
+                                        .clickable(
+                                            enabled = canSubmit,
+                                            role = Role.Button,
+                                            onClickLabel = stringResource(
                                                 R.string.settings_filter_excluded_keywords_add_cd
                                             ),
-                                            tint = if (canSubmit) {
-                                                androidx.compose.ui.graphics.Color.White
-                                            } else {
-                                                settingsColors.textSecondary
-                                            },
-                                            modifier = Modifier.size(20.dp)
+                                            onClick = submitKeyword
                                         )
-                                    }
+                                        .testTag("add_compilation_keyword_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = appIcon(AppIconRole.ADD),
+                                        contentDescription = stringResource(
+                                            R.string.settings_filter_excluded_keywords_add_cd
+                                        ),
+                                        tint = if (canSubmit) {
+                                            androidx.compose.ui.graphics.Color.White
+                                        } else {
+                                            settingsColors.textSecondary
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
 
@@ -383,88 +338,81 @@ fun SettingsFilterSection(
                                 )
                             }
 
-                            AnimatedContent(
-                                targetState = sanitizedKeywords.isEmpty(),
-                                transitionSpec = {
-                                    (AppMotion.DefaultFadeIn togetherWith AppMotion.DefaultFadeOut) using SizeTransform(
-                                        clip = true,
-                                        sizeAnimationSpec = { _, _ -> AppMotion.DefaultIntSizeSpec }
-                                    )
-                                },
-                                label = "compilation_keywords_content_swap"
-                            ) { isEmpty ->
-                                if (isEmpty) {
-                                    Text(
-                                        text = stringResource(R.string.settings_filter_excluded_keywords_empty),
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontSize = 13.sp,
-                                            lineHeight = 18.sp
-                                        ),
-                                        color = settingsColors.textSecondary,
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(116.dp)
+                            ) {
+                                if (sanitizedKeywords.isEmpty()) {
+                                    Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp)
-                                            .testTag("compilation_keywords_empty_state")
-                                    )
+                                            .fillMaxSize()
+                                            .testTag("compilation_keywords_empty_state"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_filter_excluded_keywords_empty),
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp
+                                            ),
+                                            color = settingsColors.textSecondary,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
                                 } else {
                                     FlowRow(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .settingsAnimateContentSize(),
+                                            .fillMaxSize()
+                                            .verticalScroll(keywordsScrollState),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        verticalArrangement = Arrangement.spacedBy(0.dp)
                                     ) {
                                         sanitizedKeywords.forEach { keyword ->
                                             val removeLabel = stringResource(
                                                 R.string.settings_filter_excluded_keywords_remove_cd,
                                                 keyword
                                             )
-                                            Row(
+                                            Box(
                                                 modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
                                                     .clip(CircleShape)
-                                                    .background(
-                                                        accent.copy(alpha = if (settingsColors.isLight) 0.10f else 0.16f)
-                                                    )
-                                                    .border(
-                                                        width = 0.8.dp,
-                                                        color = accent.copy(alpha = if (settingsColors.isLight) 0.28f else 0.36f),
-                                                        shape = CircleShape
-                                                    )
-                                                    .padding(start = 14.dp, end = 2.dp)
-                                                    .testTag("compilation_keyword_chip_$keyword"),
-                                                verticalAlignment = Alignment.CenterVertically
+                                                    .clickable(
+                                                        role = Role.Button,
+                                                        onClickLabel = removeLabel
+                                                    ) {
+                                                        inlineKeywordError = null
+                                                        onRemoveCompilationKeyword(keyword)
+                                                    }
+                                                    .testTag("remove_compilation_keyword_$keyword"),
+                                                contentAlignment = Alignment.Center
                                             ) {
-                                                Text(
-                                                    text = keyword,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    ),
-                                                    color = settingsColors.textPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.widthIn(max = 220.dp)
-                                                )
-                                                Box(
+                                                Row(
                                                     modifier = Modifier
-                                                        .minimumInteractiveComponentSize()
-                                                        .size(30.dp)
                                                         .clip(CircleShape)
-                                                        .clickable(
-                                                            role = Role.Button,
-                                                            onClickLabel = removeLabel
-                                                        ) {
-                                                            inlineKeywordError = null
-                                                            onRemoveCompilationKeyword(keyword)
-                                                        }
-                                                        .testTag("remove_compilation_keyword_$keyword"),
-                                                    contentAlignment = Alignment.Center
+                                                        .background(settingsColors.buttonContainer)
+                                                        .padding(start = 13.dp, end = 10.dp, top = 7.dp, bottom = 7.dp)
+                                                        .testTag("compilation_keyword_chip_$keyword"),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
+                                                    Text(
+                                                        text = keyword,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontSize = 12.5.sp,
+                                                            lineHeight = 16.sp,
+                                                            fontWeight = FontWeight.Medium
+                                                        ),
+                                                        color = settingsColors.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.widthIn(max = 200.dp)
+                                                    )
                                                     Icon(
-                                                        imageVector = appIcon(AppIconRole.CANCEL_CLOSE),
+                                                        imageVector = appIcon(AppIconRole.CLOSE),
                                                         contentDescription = removeLabel,
-                                                        tint = accent,
-                                                        modifier = Modifier.size(15.dp)
+                                                        tint = settingsColors.textSecondary,
+                                                        modifier = Modifier.size(12.dp)
                                                     )
                                                 }
                                             }
@@ -474,26 +422,6 @@ fun SettingsFilterSection(
                             }
                         }
                     }
-                }
-            }
-        }
-
-        if (showUpcomingReleasesToggle) {
-            Column {
-                SettingsSectionHeader(text = "Release Visibility")
-                GroupedCard {
-                    SettingsRow(
-                        title = "Hide Upcoming Releases",
-                        trailing = {
-                            AppSwitch(
-                                checked = hideUpcomingJavScenes,
-                                onCheckedChange = onHideUpcomingJavScenesChange,
-                                modifier = Modifier.testTag("hide_upcoming_scenes_switch")
-                            )
-                        },
-                        onClick = { onHideUpcomingJavScenesChange(!hideUpcomingJavScenes) },
-                        modifier = Modifier.testTag("hide_upcoming_scenes_row")
-                    )
                 }
             }
         }

@@ -767,7 +767,7 @@ fun SavedScreen(
                             modifier = Modifier.testTag("saved_screen_direct_play_button")
                         ) { iconSize, _ ->
                             Icon(
-                                imageVector = appIcon(AppIconRole.VIDEOCAM),
+                                imageVector = appIcon(AppIconRole.RADAR),
                                 contentDescription = stringResource(R.string.saved_screen_direct_play_cd),
                                 tint = palette.textPrimary,
                                 modifier = Modifier.size(iconSize)
@@ -1560,7 +1560,7 @@ fun SavedScreen(
                                 SettingsBottomSheetOptionRow(
                                     title = stringResource(R.string.saved_direct_play_local_title),
                                     subtitle = stringResource(R.string.saved_direct_play_local_subtitle),
-                                    iconRole = AppIconRole.VIDEO_LIBRARY,
+                                    iconRole = AppIconRole.FOLDER,
                                     onClick = {
                                         animatedDismissDirectPlay()
                                         viewModel.suppressNextBackgroundLock()
@@ -1581,7 +1581,7 @@ fun SavedScreen(
                                 SettingsBottomSheetOptionRow(
                                     title = stringResource(R.string.saved_direct_play_external_title),
                                     subtitle = stringResource(R.string.saved_direct_play_external_subtitle),
-                                    iconRole = AppIconRole.URL_LINK,
+                                    iconRole = AppIconRole.PAPERCLIP,
                                     onClick = {
                                         externalStreamUrlError = null
                                         directPlayStep = SavedDirectPlayStep.EXTERNAL_URL

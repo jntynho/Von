@@ -110,6 +110,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import com.example.R
 import com.example.data.local.entity.StudioEntity
@@ -134,6 +136,7 @@ import com.example.ui.components.applyActorZoomAndPan
 import com.example.ui.components.isAppLightTheme
 import com.example.ui.components.rememberResolvedStudioCircleBackground
 import com.example.ui.components.rememberSettingsColors
+import com.example.ui.components.sharedShimmerBackground
 import com.example.ui.theme.LocalAccentColor
 import com.example.ui.theme.LocalBetaTestPrivacy
 import com.example.ui.theme.LocalVaultPalette
@@ -361,9 +364,18 @@ internal fun SceneDetailsHeroSection(
                 primaryHeroUrl.ifEmpty { fallbackHeroUrl }
             }
 
-            val isHeroCoverReady by com.example.ui.components.rememberDeferredRevealAfterTransition(
-                contentKey = currentScene.id
+            val heroMemCacheKey = remember(coverUrl) {
+                if (coverUrl.isNotEmpty()) "hero_$coverUrl" else ""
+            }
+            val isHeroInMemCache = remember(context, heroMemCacheKey) {
+                heroMemCacheKey.isNotEmpty() &&
+                    context.imageLoader.memoryCache?.get(MemoryCache.Key(heroMemCacheKey)) != null
+            }
+            val deferredHeroReady by com.example.ui.components.rememberDeferredRevealAfterTransition(
+                contentKey = "${currentScene.isJavStash}_${currentScene.id}",
+                extraSettleFrameDelayMs = 0L
             )
+            val isHeroCoverReady = deferredHeroReady || isHeroInMemCache
             var hasHeroLoadedOnce by remember(currentScene.id) {
                 mutableStateOf(false)
             }
@@ -371,14 +383,14 @@ internal fun SceneDetailsHeroSection(
                 mutableStateOf<String?>(null)
             }
             var isHeroImageLoaded by remember(currentScene.id, coverUrl) {
-                mutableStateOf(hasHeroLoadedOnce && lastLoadedCoverUrl == coverUrl)
+                mutableStateOf((hasHeroLoadedOnce && lastLoadedCoverUrl == coverUrl) || isHeroInMemCache)
             }
             var isHeroImageFailed by remember(currentScene.id, coverUrl) {
                 mutableStateOf(false)
             }
 
             var wasHeroCacheHit by remember(currentScene.id, coverUrl) {
-                mutableStateOf(false)
+                mutableStateOf(isHeroInMemCache)
             }
             val heroReveal = com.example.ui.components.rememberSceneCoverRevealState(
                 isImageLoaded = isHeroImageLoaded || hasHeroLoadedOnce,
@@ -1145,9 +1157,10 @@ internal fun SceneDetailsPhotosetSection(
             Spacer(modifier = Modifier.height(12.dp))
 
             val photosetRowState = com.example.ui.components.rememberRestorableLazyListState(
-                scrollKey = "scene_details_photoset_${currentScene.id}",
+                scrollKey = "scene_details_photoset_${currentScene.isJavStash}_${currentScene.id.trim()}",
                 viewModel = viewModel,
-                itemCount = previewThumbnails.size
+                itemCount = previewThumbnails.size,
+                isLoading = previewThumbnails.isEmpty()
             )
             LazyRow(
                 state = photosetRowState,
@@ -1250,7 +1263,6 @@ internal fun SceneDetailsPerformersSection(
     javstashApiKey: String,
     stashDbApiKey: String,
     onRequestUnfollowPerformer: (StashPerformer) -> Unit,
-    onSelectSexMexPerformer: (StashPerformer, String, String) -> Unit,
     headingColor: Color? = null,
     nameColor: Color? = null
 ) {
@@ -1278,9 +1290,10 @@ internal fun SceneDetailsPerformersSection(
     var previewPerformerKey by rememberSaveable(currentScene.id) { mutableStateOf<String?>(null) }
 
     val performersRowState = com.example.ui.components.rememberRestorableLazyListState(
-        scrollKey = "scene_details_performers_${currentScene.id}",
+        scrollKey = "scene_details_performers_${currentScene.isJavStash}_${currentScene.id.trim()}",
         viewModel = viewModel,
-        itemCount = allPerformers.size
+        itemCount = allPerformers.size,
+        isLoading = allPerformers.isEmpty()
     )
     val canScrollStart by remember(performersRowState) {
         derivedStateOf { performersRowState.canScrollBackward }
@@ -1418,13 +1431,11 @@ internal fun SceneDetailsPerformersSection(
                 if (isCurrentSceneSexMex) {
                     val displayPerfName = savedActorMatch?.name?.trim()?.takeIf { it.isNotEmpty() }
                         ?: cleanedName.ifBlank { perf.name }
-                    onSelectSexMexPerformer(
+                    viewModel.openSexMexPerformer(
                         perf.copy(
                             name = displayPerfName,
                             imageUrl = avatarUrl.ifBlank { perf.imageUrl }
-                        ),
-                        displayPerfName,
-                        avatarUrl
+                        )
                     )
                 } else {
                     viewModel.openHomeCatalogActor(currentScene, perf)
@@ -1490,11 +1501,17 @@ internal fun SceneDetailsPerformersSection(
                                     pinnedRemoteFramings.add(framingKey)
                                 }
                             }
-                            var wasPerformerCacheHit by remember(framingKey) { mutableStateOf(false) }
+                            val isPerformerAvatarInMemCache = remember(context, actorDisplay.request.memoryCacheKey) {
+                                val key = actorDisplay.request.memoryCacheKey
+                                key != null && context.imageLoader.memoryCache?.get(key) != null
+                            }
+                            var wasPerformerCacheHit by remember(framingKey) {
+                                mutableStateOf(isPerformerAvatarInMemCache)
+                            }
                             val performerReveal = com.example.ui.components.rememberSceneCoverRevealState(
-                                isImageLoaded = isImageLoaded,
+                                isImageLoaded = isImageLoaded || isPerformerAvatarInMemCache,
                                 isImageError = false,
-                                wasMemoryCacheHit = wasPerformerCacheHit,
+                                wasMemoryCacheHit = wasPerformerCacheHit || isPerformerAvatarInMemCache,
                                 label = "scene_details_performer_reveal"
                             )
                             AsyncImage(
@@ -1650,13 +1667,11 @@ internal fun SceneDetailsPerformersSection(
                     testTag = "profile_preview_open_profile_button",
                     onClick = {
                         if (isCurrentSceneSexMex) {
-                            onSelectSexMexPerformer(
+                            viewModel.openSexMexPerformer(
                                 previewPerf.copy(
                                     name = displayPerfName,
                                     imageUrl = previewFraming.imageUrl.ifBlank { previewPerf.imageUrl }
-                                ),
-                                displayPerfName,
-                                previewFraming.imageUrl
+                                )
                             )
                         } else {
                             viewModel.openHomeCatalogActor(currentScene, previewPerf)
@@ -2641,60 +2656,9 @@ internal fun SceneDetailsHeroCoverShimmer(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalVaultPalette.current
-    val isLight = isAppLightTheme()
-    val baseColor = palette.cardBg
-    val highlightColor = remember(palette.skeletonBg, palette.textSecondary, isLight) {
-        if (isLight) {
-            palette.skeletonBg.copy(alpha = 0.72f)
-        } else {
-            palette.skeletonBg.copy(alpha = 0.62f)
-        }
-    }
-    val sheenColor = remember(palette.textPrimary, isLight) {
-        if (isLight) {
-            Color.White.copy(alpha = 0.52f)
-        } else {
-            palette.textPrimary.copy(alpha = 0.09f)
-        }
-    }
-
-    val infiniteTransition = rememberInfiniteTransition(
-        label = "scene_details_hero_shimmer_transition"
+    Box(
+        modifier = modifier
+            .background(palette.cardBg)
+            .sharedShimmerBackground(active = true)
     )
-    val shimmerProgress = infiniteTransition.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween<Float>(
-                durationMillis = 1250,
-                easing = LinearEasing
-            ),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "scene_details_hero_shimmer_progress"
-    )
-
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    androidx.compose.foundation.Canvas(modifier = modifier) {
-        val width = size.width
-        val height = size.height
-        drawRect(color = baseColor)
-        drawRect(color = highlightColor.copy(alpha = 0.35f))
-        if (width > 0f && height > 0f) {
-            val bandWidth = width * 0.55f
-            val effectiveProgress = if (isRtl) 1f - shimmerProgress.value else shimmerProgress.value
-            val centerX = effectiveProgress * width
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        sheenColor,
-                        Color.Transparent
-                    ),
-                    start = androidx.compose.ui.geometry.Offset(centerX - bandWidth, 0f),
-                    end = androidx.compose.ui.geometry.Offset(centerX + bandWidth, height * 0.35f)
-                )
-            )
-        }
-    }
 }

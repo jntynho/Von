@@ -130,6 +130,15 @@ enum class AppIconRole {
     STORAGE,
     PAW,
     BOOK_OPEN,
+    RADAR,
+    FOLDER,
+    PAPERCLIP,
+    INFO_CIRCLE,
+    HERO_MODE,
+    CORNER_TOP_LEFT,
+    CORNER_TOP_RIGHT,
+    CORNER_BOTTOM_LEFT,
+    CORNER_BOTTOM_RIGHT,
     EKENTAI,
     ONLYHAVEN,
     FIRE
@@ -530,9 +539,9 @@ object AppIcons {
                 AppIconStyle.SOLID -> Iconsax.Bold.SettingFour
             }
             AppIconRole.SETTINGS_DISPLAY -> when (effectiveStyle) {
-                AppIconStyle.OUTLINE -> Iconsax.Outline.Colorfilter
-                AppIconStyle.BROKEN -> Iconsax.Broken.Colorfilter
-                AppIconStyle.SOLID -> Iconsax.Bold.Colorfilter
+                AppIconStyle.OUTLINE -> Iconsax.Outline.Monitor
+                AppIconStyle.BROKEN -> Iconsax.Broken.Monitor
+                AppIconStyle.SOLID -> Iconsax.Bold.Monitor
             }
             AppIconRole.SETTINGS_PRIVACY -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.ShieldSecurity
@@ -663,6 +672,51 @@ object AppIcons {
                 AppIconStyle.OUTLINE -> Iconsax.Outline.Book
                 AppIconStyle.BROKEN -> Iconsax.Broken.Book
                 AppIconStyle.SOLID -> Iconsax.Bold.Book
+            }
+            AppIconRole.RADAR -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> Iconsax.Outline.Radar
+                AppIconStyle.BROKEN -> Iconsax.Broken.Radar
+                AppIconStyle.SOLID -> Iconsax.Bold.Radar
+            }
+            AppIconRole.FOLDER -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> Iconsax.Outline.Folder
+                AppIconStyle.BROKEN -> Iconsax.Broken.Folder
+                AppIconStyle.SOLID -> Iconsax.Bold.Folder
+            }
+            AppIconRole.PAPERCLIP -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> Iconsax.Outline.PaperclipTwo
+                AppIconStyle.BROKEN -> Iconsax.Broken.PaperclipTwo
+                AppIconStyle.SOLID -> Iconsax.Bold.PaperclipTwo
+            }
+            AppIconRole.INFO_CIRCLE -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> Iconsax.Outline.InfoCircle
+                AppIconStyle.BROKEN -> Iconsax.Broken.InfoCircle
+                AppIconStyle.SOLID -> Iconsax.Bold.InfoCircle
+            }
+            AppIconRole.HERO_MODE -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> Iconsax.Outline.Layer
+                AppIconStyle.BROKEN -> Iconsax.Broken.Layer
+                AppIconStyle.SOLID -> Iconsax.Bold.Layer
+            }
+            AppIconRole.CORNER_TOP_LEFT -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> Iconsax.Outline.CornerTopLeft
+                AppIconStyle.BROKEN -> Iconsax.Broken.CornerTopLeft
+                AppIconStyle.SOLID -> Iconsax.Bold.CornerTopLeft
+            }
+            AppIconRole.CORNER_TOP_RIGHT -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> Iconsax.Outline.CornerTopRight
+                AppIconStyle.BROKEN -> Iconsax.Broken.CornerTopRight
+                AppIconStyle.SOLID -> Iconsax.Bold.CornerTopRight
+            }
+            AppIconRole.CORNER_BOTTOM_LEFT -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> Iconsax.Outline.CornerBottomLeft
+                AppIconStyle.BROKEN -> Iconsax.Broken.CornerBottomLeft
+                AppIconStyle.SOLID -> Iconsax.Bold.CornerBottomLeft
+            }
+            AppIconRole.CORNER_BOTTOM_RIGHT -> when (effectiveStyle) {
+                AppIconStyle.OUTLINE -> Iconsax.Outline.CornerBottomRight
+                AppIconStyle.BROKEN -> Iconsax.Broken.CornerBottomRight
+                AppIconStyle.SOLID -> Iconsax.Bold.CornerBottomRight
             }
             AppIconRole.EKENTAI -> when (effectiveStyle) {
                 AppIconStyle.OUTLINE -> EKentaiOutlineIcon
