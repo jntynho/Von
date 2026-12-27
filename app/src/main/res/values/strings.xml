@@ -584,4 +584,6 @@
     <string name="add_scene_part_3_placeholder">Part 3</string>
     <string name="add_scene_part_4_placeholder">Part 4</string>
     <string name="add_scene_part_helper">Paste supported links in order — durations combine into a single continuous playback timeline.</string>
+    <string name="settings_integrations_torrent_search_section">Torrent Search</string>
+    <string name="settings_integrations_smart_month_day_search_title">Smart Date Search (Beta)</string>
 </resources>

@@ -92,17 +92,26 @@ data class MergedVaultResult(
 
 object CloudSyncSafetyEngine {
 
-    val sampleActorIds: Set<String> by lazy {
-        SampleTestDataset.sampleActors.map { it.id }.toSet()
+    private val sampleActorById: Map<String, ActorEntity> by lazy {
+        SampleTestDataset.sampleActors.associateBy { it.id }
     }
 
-    val sampleStudioIds: Set<String> by lazy {
-        SampleTestDataset.sampleStudios.map { it.id }.toSet()
+    private val sampleStudioById: Map<String, StudioEntity> by lazy {
+        SampleTestDataset.sampleStudios.associateBy { it.id }
     }
 
-    val sampleSceneIds: Set<String> by lazy {
-        SampleTestDataset.sampleScenes.map { it.id }.toSet()
+    private val sampleSceneById: Map<String, LinkEntity> by lazy {
+        SampleTestDataset.sampleScenes.associateBy { it.id }
     }
+
+    val sampleActorIds: Set<String> by lazy { sampleActorById.keys }
+
+    val sampleStudioIds: Set<String> by lazy { sampleStudioById.keys }
+
+    val sampleSceneIds: Set<String> by lazy { sampleSceneById.keys }
+
+    private fun normNullable(value: String?): String? =
+        value?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun hasCustomActorName(actor: ActorEntity): Boolean {
         val orig = actor.originalName?.trim().orEmpty()
@@ -111,24 +120,101 @@ object CloudSyncSafetyEngine {
             actor.nameUpdatedAt > 0L
     }
 
-    private fun hasCustomActorEdits(actor: ActorEntity): Boolean {
-        return actor.id !in sampleActorIds ||
-            actor.imageUrl.isNotBlank() ||
+    fun hasCustomActorEdits(actor: ActorEntity): Boolean {
+        val base = sampleActorById[actor.id] ?: return true
+        return actor.imageUrl.isNotBlank() ||
+            !actor.originalImageUrl.isNullOrBlank() ||
             !actor.stashDbId.isNullOrBlank() ||
+            actor.isJavStash != base.isJavStash ||
             abs(actor.imagePositionX - 50f) > 0.1f ||
             abs(actor.imagePositionY - 0f) > 0.1f ||
             abs(actor.imageZoom - 1.0f) > 0.01f ||
             !actor.instagramUrl.isNullOrBlank() ||
             !actor.twitterUrl.isNullOrBlank() ||
             !actor.onlyFansUrl.isNullOrBlank() ||
-            hasCustomActorName(actor)
+            hasCustomActorName(actor) ||
+            !actor.name.trim().equals(base.name.trim(), ignoreCase = true)
     }
 
-    private fun hasCustomStudioEdits(studio: StudioEntity): Boolean {
-        return studio.id !in sampleStudioIds ||
-            !studio.imageUrl.isNullOrBlank() ||
+    fun hasCustomStudioEdits(studio: StudioEntity): Boolean {
+        val base = sampleStudioById[studio.id] ?: return true
+        return !studio.imageUrl.isNullOrBlank() ||
+            !studio.originalImageUrl.isNullOrBlank() ||
             !studio.logoUrl.isNullOrBlank() ||
-            !studio.stashDbId.isNullOrBlank()
+            !studio.logoBgColor.isNullOrBlank() ||
+            !studio.stashDbId.isNullOrBlank() ||
+            studio.isJavStash != base.isJavStash ||
+            !studio.name.trim().equals(base.name.trim(), ignoreCase = true)
+    }
+
+    fun hasCustomSceneEdits(link: LinkEntity): Boolean {
+        val base = sampleSceneById[link.id] ?: return true
+        val normPartUrls = link.partUrls.map { it.trim() }.filter { it.isNotEmpty() }
+        val basePartUrls = base.partUrls.map { it.trim() }.filter { it.isNotEmpty() }
+        return normNullable(link.stashDbId) != normNullable(base.stashDbId) ||
+            link.title.trim() != base.title.trim() ||
+            normNullable(link.urlHD) != normNullable(base.urlHD) ||
+            normNullable(link.url4K) != normNullable(base.url4K) ||
+            normNullable(link.urlVR) != normNullable(base.urlVR) ||
+            normNullable(link.magnet) != normNullable(base.magnet) ||
+            normNullable(link.magnet4K) != normNullable(base.magnet4K) ||
+            normNullable(link.magnetVR) != normNullable(base.magnetVR) ||
+            normNullable(link.torrentUrlHD) != normNullable(base.torrentUrlHD) ||
+            normNullable(link.torrentUrl4K) != normNullable(base.torrentUrl4K) ||
+            normNullable(link.torrentUrlVR) != normNullable(base.torrentUrlVR) ||
+            normNullable(link.torrentSiteName) != normNullable(base.torrentSiteName) ||
+            !link.streamMode.trim().equals(base.streamMode.trim(), ignoreCase = true) ||
+            normPartUrls != basePartUrls ||
+            link.coverImage.trim() != base.coverImage.trim() ||
+            abs(link.coverOffset - base.coverOffset) > 0.1f ||
+            link.aspectRatio.trim() != base.aspectRatio.trim() ||
+            link.galleryUrls != base.galleryUrls ||
+            link.originalGalleryUrls != base.originalGalleryUrls ||
+            link.qualityPreference.trim() != base.qualityPreference.trim() ||
+            normNullable(link.galleryScraperUrl) != normNullable(base.galleryScraperUrl) ||
+            link.actorIds != base.actorIds ||
+            link.studioIds != base.studioIds ||
+            link.assignedDate != base.assignedDate
+    }
+
+    /**
+     * Strips untouched SampleTestDataset seed rows while preserving every user-authored or user-modified item,
+     * plus any sample actor/studio still referenced by a kept link.
+     */
+    fun stripUntouchedSampleData(data: DecodedBackupData): DecodedBackupData {
+        val keptLinks = data.links.filter { hasCustomSceneEdits(it) }
+        val editedSampleSceneIds = keptLinks.mapNotNull { link ->
+            link.id.trim().takeIf { it in sampleSceneIds }
+        }.toSet()
+        val keptActorIdsFromLinks = keptLinks.flatMap { it.actorIds }.toSet()
+        val keptStudioIdsFromLinks = keptLinks.flatMap { it.studioIds }.toSet()
+
+        val keptActors = data.actors.filter {
+            hasCustomActorEdits(it) || it.id in keptActorIdsFromLinks
+        }
+        val keptStudios = data.studios.filter {
+            hasCustomStudioEdits(it) || it.id in keptStudioIdsFromLinks
+        }
+        val keptBookmarks = data.bookmarkedIds.filterTo(LinkedHashSet()) { rawId ->
+            val clean = rawId.trim()
+            clean !in sampleSceneIds || clean in editedSampleSceneIds
+        }
+        val keptSavedScenes = data.savedCatalogScenes.filter { sc ->
+            val clean = sc.id.trim()
+            clean !in sampleSceneIds || clean in editedSampleSceneIds
+        }
+        val keptHistory = data.historyScenes.filter { sc ->
+            val clean = sc.id.trim()
+            clean !in sampleSceneIds || clean in editedSampleSceneIds
+        }
+        return data.copy(
+            links = keptLinks,
+            actors = keptActors,
+            studios = keptStudios,
+            bookmarkedIds = keptBookmarks,
+            savedCatalogScenes = keptSavedScenes,
+            historyScenes = keptHistory
+        )
     }
 
     /**
@@ -151,16 +237,30 @@ object CloudSyncSafetyEngine {
         customXhamsterCataloguesCount: Int = 0,
         savedManhwaItems: List<ManhwaSavedItem> = emptyList()
     ): Int {
-        val realLinks = links.count { it.id !in sampleSceneIds }
+        val editedSampleSceneIds = links.mapNotNull { link ->
+            link.id.trim().takeIf { it in sampleSceneIds && hasCustomSceneEdits(link) }
+        }.toSet()
+        val realLinks = links.count { hasCustomSceneEdits(it) }
         val realActors = actors.count { hasCustomActorEdits(it) }
         val realStudios = studios.count { hasCustomStudioEdits(it) }
-        val realSavedCatalogScenes = savedCatalogScenes.count { it.id.trim() !in sampleSceneIds }
+        val realBookmarks = bookmarkedIds.count { rawId ->
+            val clean = rawId.trim()
+            clean !in sampleSceneIds || clean in editedSampleSceneIds
+        }
+        val realSavedCatalogScenes = savedCatalogScenes.count { sc ->
+            val clean = sc.id.trim()
+            clean !in sampleSceneIds || clean in editedSampleSceneIds
+        }
+        val realHistoryScenes = historyScenes.count { sc ->
+            val clean = sc.id.trim()
+            clean !in sampleSceneIds || clean in editedSampleSceneIds
+        }
         return realLinks +
             realActors +
             realStudios +
-            bookmarkedIds.size +
+            realBookmarks +
             realSavedCatalogScenes +
-            historyScenes.size +
+            realHistoryScenes +
             savedOnlyhavenCreators.size +
             savedOnlyhavenPosts.size +
             savedPawchiveCreators.size +
@@ -335,7 +435,8 @@ object CloudSyncSafetyEngine {
         remote: DecodedBackupData,
         preferCloudSettingsWhenLocalUnchanged: Boolean,
         maxHistoryCount: Int = 500,
-        stripUntouchedSampleDataWhenRemoteHasRealData: Boolean = false
+        stripUntouchedSampleDataWhenRemoteHasRealData: Boolean = false,
+        stripRemoteUntouchedSamples: Boolean = stripUntouchedSampleDataWhenRemoteHasRealData
     ): MergedVaultResult {
         var addedFromRemote = 0
         var preservedLocal = 0
@@ -357,34 +458,25 @@ object CloudSyncSafetyEngine {
             savedManhwaItems = remote.savedManhwaItems
         ) > 0
         val stripLocalUntouchedSamples = stripUntouchedSampleDataWhenRemoteHasRealData && remoteHasRealData
+        val effectiveLocal = if (stripLocalUntouchedSamples) stripUntouchedSampleData(local) else local
+        val effectiveRemote = if (stripRemoteUntouchedSamples && remoteHasRealData) stripUntouchedSampleData(remote) else remote
 
-        val effectiveLocalActors = if (stripLocalUntouchedSamples) {
-            local.actors.filter { hasCustomActorEdits(it) }
-        } else {
-            local.actors
-        }
-        val effectiveLocalStudios = if (stripLocalUntouchedSamples) {
-            local.studios.filter { hasCustomStudioEdits(it) }
-        } else {
-            local.studios
-        }
-        val effectiveLocalLinks = if (stripLocalUntouchedSamples) {
-            local.links.filter { it.id !in sampleSceneIds }
-        } else {
-            local.links
-        }
-        val effectiveLocalSavedScenes = if (stripLocalUntouchedSamples) {
-            local.savedCatalogScenes.filter { it.id.trim() !in sampleSceneIds }
-        } else {
-            local.savedCatalogScenes
-        }
+        val effectiveLocalActors = effectiveLocal.actors
+        val effectiveLocalStudios = effectiveLocal.studios
+        val effectiveLocalLinks = effectiveLocal.links
+        val effectiveLocalSavedScenes = effectiveLocal.savedCatalogScenes
+        val effectiveLocalBookmarks = effectiveLocal.bookmarkedIds
+        val effectiveLocalHistory = effectiveLocal.historyScenes
 
-        // 1. Merge Actors (match by id, fallback stashDbId or normalized name; isolate SexMex from StashDB)
+        // 1. Merge Actors (match by id, fallback stashDbId or normalized name; isolate SexMex & untouched samples from StashDB)
         val mergedActors = LinkedHashMap<String, ActorEntity>()
         val actorKeyByStashId = HashMap<String, String>()
         val actorKeyByScopedName = HashMap<String, String>()
 
         fun scopedNameFor(actor: ActorEntity, rawName: String): String {
+            if (actor.id in sampleActorIds && !hasCustomActorEdits(actor)) {
+                return "sample:" + rawName.trim().lowercase()
+            }
             val rawStashId = actor.stashDbId?.trim().orEmpty()
             val isSexMex = SexMexScraper.isSexMexActorId(rawStashId) ||
                 rawStashId.startsWith("sexmex:", ignoreCase = true) ||
@@ -417,7 +509,7 @@ object CloudSyncSafetyEngine {
         }
 
         val actorIdRemap = HashMap<String, String>()
-        for (r in remote.actors) {
+        for (r in effectiveRemote.actors) {
             val scopedNameKey = actorNameScopeKey(r)
             val scopedOrigKey = r.originalName?.trim()?.takeIf { it.isNotEmpty() }?.let { scopedNameFor(r, it) }
             val remoteStashIdNorm = r.stashDbId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
@@ -455,16 +547,26 @@ object CloudSyncSafetyEngine {
             }
         }
 
-        // 2. Merge Studios (match by id, fallback stashDbId or normalized name)
+        // 2. Merge Studios (match by id, fallback stashDbId or normalized name; isolate untouched samples from StashDB)
         val mergedStudios = LinkedHashMap<String, StudioEntity>()
         val studioKeyByStashId = HashMap<String, String>()
         val studioKeyByName = HashMap<String, String>()
+
+        fun scopedStudioName(studio: StudioEntity): String {
+            val clean = studio.name.trim().lowercase()
+            if (clean.isEmpty()) return ""
+            return if (studio.id in sampleStudioIds && !hasCustomStudioEdits(studio)) {
+                "sample:$clean"
+            } else {
+                clean
+            }
+        }
 
         fun registerStudioKey(key: String, studio: StudioEntity) {
             studio.stashDbId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let {
                 studioKeyByStashId[it] = key
             }
-            studio.name.trim().lowercase().takeIf { it.isNotEmpty() }?.let {
+            scopedStudioName(studio).takeIf { it.isNotEmpty() }?.let {
                 studioKeyByName.putIfAbsent(it, key)
             }
         }
@@ -475,13 +577,14 @@ object CloudSyncSafetyEngine {
         }
 
         val studioIdRemap = HashMap<String, String>()
-        for (r in remote.studios) {
+        for (r in effectiveRemote.studios) {
+            val rScopedName = scopedStudioName(r)
             val matchedKey = when {
                 mergedStudios.containsKey(r.id) -> r.id
                 !r.stashDbId.isNullOrBlank() && studioKeyByStashId.containsKey(r.stashDbId.trim().lowercase()) ->
                     studioKeyByStashId[r.stashDbId.trim().lowercase()]!!
-                studioKeyByName.containsKey(r.name.trim().lowercase()) ->
-                    studioKeyByName[r.name.trim().lowercase()]!!
+                rScopedName.isNotEmpty() && studioKeyByName.containsKey(rScopedName) ->
+                    studioKeyByName[rScopedName]!!
                 else -> null
             }
 
@@ -530,7 +633,7 @@ object CloudSyncSafetyEngine {
         }
 
         val linkIdRemap = HashMap<String, String>()
-        for (rawRemote in remote.links) {
+        for (rawRemote in effectiveRemote.links) {
             val remappedActorIds = rawRemote.actorIds.map { actorIdRemap[it] ?: it }.distinct()
             val remappedStudioIds = rawRemote.studioIds.map { studioIdRemap[it] ?: it }.distinct()
             val r = rawRemote.copy(actorIds = remappedActorIds, studioIds = remappedStudioIds)
@@ -557,16 +660,16 @@ object CloudSyncSafetyEngine {
         }
 
         // 4. Merge Bookmarks (remap if link id coalesced)
-        val remappedRemoteBookmarks = remote.bookmarkedIds.map { linkIdRemap[it] ?: it }.toSet()
-        val mergedBookmarks = local.bookmarkedIds + remappedRemoteBookmarks
-        addedFromRemote += (remappedRemoteBookmarks - local.bookmarkedIds).size
+        val remappedRemoteBookmarks = effectiveRemote.bookmarkedIds.map { linkIdRemap[it] ?: it }.toSet()
+        val mergedBookmarks = effectiveLocalBookmarks + remappedRemoteBookmarks
+        addedFromRemote += (remappedRemoteBookmarks - effectiveLocalBookmarks).size
 
         // 5. Merge Saved Catalog Scenes (union preserving order, enriching sparse fields)
         val savedByLowerId = LinkedHashMap<String, StashScene>()
         for (sc in effectiveLocalSavedScenes) {
             savedByLowerId[sc.id.trim().lowercase()] = sc
         }
-        for (sc in remote.savedCatalogScenes) {
+        for (sc in effectiveRemote.savedCatalogScenes) {
             val key = sc.id.trim().lowercase()
             val existing = savedByLowerId[key]
             if (existing == null) {
@@ -711,12 +814,12 @@ object CloudSyncSafetyEngine {
         }
 
         val historyByLowerId = LinkedHashMap<String, StashScene>()
-        for (h in local.historyScenes) {
+        for (h in effectiveLocalHistory) {
             val key = h.id.trim().lowercase(java.util.Locale.US)
             if (key.isEmpty() || isSuppressedByHistoryTombstone(h, key, isFromLocal = true)) continue
             historyByLowerId[key] = h
         }
-        for (h in remote.historyScenes) {
+        for (h in effectiveRemote.historyScenes) {
             val key = h.id.trim().lowercase(java.util.Locale.US)
             if (key.isEmpty() || isSuppressedByHistoryTombstone(h, key, isFromLocal = false)) continue
             val existing = historyByLowerId[key]

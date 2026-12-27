@@ -1068,6 +1068,12 @@ private fun SettingsIntegrationsUnifiedContent(
     onRegisterFlush: ((() -> Unit)?) -> Unit,
     onUpdateSettings: ((SettingsEntity) -> SettingsEntity) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        com.example.network.torrent.Xxxclub.hydrateSmartDateSearch(context)
+    }
+    val smartDateSearchEnabled by com.example.network.torrent.Xxxclub.smartDateSearchEnabled.collectAsStateWithLifecycle()
+
     var torboxKey by remember { mutableStateOf(currentSettings.torboxApiKey) }
     var lastPersistedTorboxKey by remember { mutableStateOf(currentSettings.torboxApiKey) }
     var rdKey by remember { mutableStateOf(currentSettings.realDebridApiKey) }
@@ -1235,6 +1241,38 @@ private fun SettingsIntegrationsUnifiedContent(
                         onToggleVisibility = { showGeminiKey = !showGeminiKey },
                         testTag = "gemini_api_key_input",
                         colors = settingsColors
+                    )
+                }
+            }
+
+            // 4. Torrent Search
+            Column {
+                SettingsSectionHeader(
+                    text = androidx.compose.ui.res.stringResource(
+                        id = com.example.R.string.settings_integrations_torrent_search_section
+                    )
+                )
+                GroupedCard {
+                    SettingsRow(
+                        title = androidx.compose.ui.res.stringResource(
+                            id = com.example.R.string.settings_integrations_smart_month_day_search_title
+                        ),
+                        trailing = {
+                            AppSwitch(
+                                checked = smartDateSearchEnabled,
+                                onCheckedChange = { next ->
+                                    com.example.network.torrent.Xxxclub.setSmartDateSearchEnabled(context, next)
+                                },
+                                modifier = Modifier.testTag("settings_xxxclub_smart_date_switch")
+                            )
+                        },
+                        onClick = {
+                            com.example.network.torrent.Xxxclub.setSmartDateSearchEnabled(
+                                context,
+                                !smartDateSearchEnabled
+                            )
+                        },
+                        modifier = Modifier.testTag("settings_xxxclub_smart_date_row")
                     )
                 }
             }

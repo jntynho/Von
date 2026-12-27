@@ -14,6 +14,7 @@ class GoonyRepository(private val db: AppDatabase) {
     suspend fun getLinkById(id: String): LinkEntity? = db.linkDao().getLinkById(id)
     suspend fun insertLink(link: LinkEntity) = db.linkDao().insertLink(link)
     suspend fun insertLinks(links: List<LinkEntity>) = db.linkDao().insertLinks(links)
+    suspend fun insertLinksIfAbsent(links: List<LinkEntity>) = db.linkDao().insertLinksIfAbsent(links)
     suspend fun updateLink(link: LinkEntity) = db.linkDao().updateLink(link)
     suspend fun deleteLinkById(id: String) = db.linkDao().deleteLinkById(id)
     suspend fun deleteAllLinks() = db.linkDao().deleteAllLinks()
@@ -23,6 +24,7 @@ class GoonyRepository(private val db: AppDatabase) {
     suspend fun getActorById(id: String): ActorEntity? = db.actorDao().getActorById(id)
     suspend fun insertActor(actor: ActorEntity) = db.actorDao().insertActor(actor)
     suspend fun insertActors(actors: List<ActorEntity>) = db.actorDao().insertActors(actors)
+    suspend fun insertActorsIfAbsent(actors: List<ActorEntity>) = db.actorDao().insertActorsIfAbsent(actors)
     suspend fun updateActor(actor: ActorEntity) = db.actorDao().updateActor(actor)
     suspend fun backfillActorImageIfBlank(id: String, imageUrl: String, originalImageUrl: String? = imageUrl): Int {
         val clean = imageUrl.trim()
@@ -48,6 +50,7 @@ class GoonyRepository(private val db: AppDatabase) {
     suspend fun getStudioById(id: String): StudioEntity? = db.studioDao().getStudioById(id)
     suspend fun insertStudio(studio: StudioEntity) = db.studioDao().insertStudio(studio)
     suspend fun insertStudios(studios: List<StudioEntity>) = db.studioDao().insertStudios(studios)
+    suspend fun insertStudiosIfAbsent(studios: List<StudioEntity>) = db.studioDao().insertStudiosIfAbsent(studios)
     suspend fun updateStudio(studio: StudioEntity) = db.studioDao().updateStudio(studio)
     suspend fun backfillStudioLogoIfBlank(id: String, logoUrl: String): Int {
         val clean = logoUrl.trim()

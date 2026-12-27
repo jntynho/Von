@@ -590,12 +590,15 @@ fun SexMexPerformerScreen(
             stashDbId = null
         )
 
+        val existingActorNames = remember(allActors, currentSavedEntity.id) {
+            allActors
+                .filter { it.id != currentSavedEntity.id }
+                .map { SexMexScraper.stripSexMexCatalogSuffix(it.name) }
+        }
         ActorDetailsDialog(
             actor = dialogActor,
             stashDbApiKey = stashApiKey,
-            existingNames = allActors
-                .filter { it.id != currentSavedEntity.id }
-                .map { SexMexScraper.stripSexMexCatalogSuffix(it.name) },
+            existingNames = existingActorNames,
             showDeleteOption = false,
             onDismiss = { showEditDialog = false },
             onSave = { updated ->

@@ -1272,25 +1272,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 val vaultPrefs = getApplication<Application>().getSharedPreferences("vault_prefs", Context.MODE_PRIVATE)
                 val sampleSeededOnce = vaultPrefs.getBoolean("sample_dataset_seeded_once", false)
+                val sbPrefs = supabasePrefs()
+                val hasPersistedSupabaseSession = sbPrefs.getString("sb_user_id", "").orEmpty().isNotBlank() &&
+                    (sbPrefs.getString("sb_access_token", "").orEmpty().isNotBlank() ||
+                        sbPrefs.getString("sb_refresh_token", "").orEmpty().isNotBlank())
                 val hasAnyRealData = linksSnapshot.any { it.id !in com.example.data.util.SampleTestDataset.sampleSceneIds } ||
                     actorsSnapshot.any { it.id !in com.example.data.util.SampleTestDataset.sampleActorIds } ||
                     studiosSnapshot.any { it.id !in com.example.data.util.SampleTestDataset.sampleStudioIds }
 
-                if (!sampleSeededOnce && !hasAnyRealData &&
+                if (!sampleSeededOnce && !hasAnyRealData && !hasPersistedSupabaseSession &&
                     linksSnapshot.isEmpty() && actorsSnapshot.isEmpty() && studiosSnapshot.isEmpty()
                 ) {
-                    // Seed sample dataset strictly ONCE on a fresh empty database
+                    // Seed sample dataset strictly ONCE on a fresh empty unauthenticated database
                     repository.runInTransaction {
-                        repository.insertActors(com.example.data.util.SampleTestDataset.sampleActors)
-                        repository.insertStudios(com.example.data.util.SampleTestDataset.sampleStudios)
-                        repository.insertLinks(com.example.data.util.SampleTestDataset.sampleScenes)
+                        repository.insertActorsIfAbsent(com.example.data.util.SampleTestDataset.sampleActors)
+                        repository.insertStudiosIfAbsent(com.example.data.util.SampleTestDataset.sampleStudios)
+                        repository.insertLinksIfAbsent(com.example.data.util.SampleTestDataset.sampleScenes)
                     }
                     linksSnapshot = com.example.data.util.SampleTestDataset.sampleScenes
                     actorsSnapshot = com.example.data.util.SampleTestDataset.sampleActors
                     studiosSnapshot = com.example.data.util.SampleTestDataset.sampleStudios
                     vaultPrefs.edit().putBoolean("sample_dataset_seeded_once", true).apply()
                 } else {
-                    if (!sampleSeededOnce) {
+                    if (!sampleSeededOnce && (hasAnyRealData || hasPersistedSupabaseSession)) {
                         vaultPrefs.edit().putBoolean("sample_dataset_seeded_once", true).apply()
                     }
                     // Auto-repair any previously saved concatenated or all-caps SexMex actor names
@@ -5328,33 +5332,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val actorImageOptSemaphore = kotlinx.coroutines.sync.Semaphore(1)
+    private val pendingActorOptJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
     private fun scheduleOptimizeActorImage(
         actor: ActorEntity,
         previousActorToCleanup: ActorEntity? = null
     ) {
         val clean = actor.imageUrl.trim()
         if (clean.isEmpty() && previousActorToCleanup == null) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val cachedFile = if (clean.isNotEmpty()) {
-                com.example.util.ProfileImageOptimizer.ensureActorImageCached(
-                    context = getApplication(),
-                    rawUrl = clean,
-                    posX = actor.imagePositionX,
-                    posY = actor.imagePositionY,
-                    zoom = actor.imageZoom
-                )
-            } else null
-            if (previousActorToCleanup != null) {
-                val previousUrl = previousActorToCleanup.imageUrl.trim()
-                val isUrlChanged = previousUrl != clean
-                if (clean.isEmpty() || isUrlChanged || cachedFile != null) {
-                    cleanupUnusedActorFraming(
-                        oldActor = previousActorToCleanup,
-                        evictCoilCache = previousUrl.isNotEmpty() && isUrlChanged
-                    )
+        pendingActorOptJobs.remove(actor.id)?.cancel()
+        val job = viewModelScope.launch(
+            context = Dispatchers.IO,
+            start = kotlinx.coroutines.CoroutineStart.LAZY
+        ) {
+            val selfJob = coroutineContext[kotlinx.coroutines.Job]
+            try {
+                actorImageOptSemaphore.acquire()
+                try {
+                    val cachedFile = if (clean.isNotEmpty()) {
+                        com.example.util.ProfileImageOptimizer.ensureActorImageCached(
+                            context = getApplication(),
+                            rawUrl = clean,
+                            posX = actor.imagePositionX,
+                            posY = actor.imagePositionY,
+                            zoom = actor.imageZoom
+                        )
+                    } else null
+                    if (previousActorToCleanup != null) {
+                        val previousUrl = previousActorToCleanup.imageUrl.trim()
+                        val isUrlChanged = previousUrl != clean
+                        if (clean.isEmpty() || isUrlChanged || cachedFile != null) {
+                            cleanupUnusedActorFraming(
+                                oldActor = previousActorToCleanup,
+                                evictCoilCache = previousUrl.isNotEmpty() && isUrlChanged
+                            )
+                        }
+                    }
+                } finally {
+                    actorImageOptSemaphore.release()
+                }
+            } finally {
+                if (selfJob != null) {
+                    pendingActorOptJobs.remove(actor.id, selfJob)
                 }
             }
         }
+        pendingActorOptJobs[actor.id] = job
+        job.start()
     }
 
     private suspend fun cleanupUnusedActorFraming(
@@ -5509,11 +5534,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 scheduleAutoCloudSync()
             }
-            val previousToCleanup = previousActor?.takeUnless {
-                com.example.data.util.ActorPhotoFraming.isSameFraming(it, sanitizedActor)
+            val framingChanged = previousActor == null ||
+                !com.example.data.util.ActorPhotoFraming.isSameFraming(previousActor, sanitizedActor)
+            val previousToCleanup = previousActor?.takeIf { framingChanged }
+            val needsImageCache = cleanUrl.isNotEmpty() && (
+                framingChanged || !com.example.util.ProfileImageOptimizer.hasCachedActorImage(
+                    context = getApplication(),
+                    rawUrl = cleanUrl,
+                    posX = sanitizedActor.imagePositionX,
+                    posY = sanitizedActor.imagePositionY,
+                    zoom = sanitizedActor.imageZoom
+                )
+            )
+            if (needsImageCache || previousToCleanup != null) {
+                scheduleOptimizeActorImage(sanitizedActor, previousActorToCleanup = previousToCleanup)
             }
-            scheduleOptimizeActorImage(sanitizedActor, previousActorToCleanup = previousToCleanup)
-            loadScenesForSavedActor(sanitizedActor)
+            val shouldSyncScenes = previousActor == null ||
+                nameChanged ||
+                previousActor.stashDbId != sanitizedActor.stashDbId ||
+                previousActor.isJavStash != sanitizedActor.isJavStash
+            if (shouldSyncScenes) {
+                loadScenesForSavedActor(sanitizedActor)
+            }
         }
     }
 
@@ -6433,7 +6475,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun smartMergeRemoteBackupIntoLocal(
         remoteData: com.example.util.DecodedBackupData,
         preferCloudSettingsWhenLocalUnchanged: Boolean,
-        stripUntouchedSampleDataWhenRemoteHasRealData: Boolean = false
+        stripUntouchedSampleDataWhenRemoteHasRealData: Boolean = false,
+        stripRemoteUntouchedSamples: Boolean = true
     ): com.example.data.util.MergedVaultResult = withContext(Dispatchers.IO) {
         isRemoteMergeInProgress = true
         try {
@@ -6443,7 +6486,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 remote = remoteData,
                 preferCloudSettingsWhenLocalUnchanged = preferCloudSettingsWhenLocalUnchanged,
                 maxHistoryCount = MAX_WATCH_HISTORY_SCENES,
-                stripUntouchedSampleDataWhenRemoteHasRealData = stripUntouchedSampleDataWhenRemoteHasRealData
+                stripUntouchedSampleDataWhenRemoteHasRealData = stripUntouchedSampleDataWhenRemoteHasRealData,
+                stripRemoteUntouchedSamples = stripRemoteUntouchedSamples
             )
             // When untouched sample rows are stripped during a fresh-install restore, atomically replace DB tables with the merged vault
             applyDecodedVaultData(
@@ -6926,15 +6970,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val seqAfterMerge = localVaultMutationSeq.get()
                     var mergedPushAttempted = false
                     var mergedPushSucceeded = false
-                    // Push unified merged backup whenever local device genuinely had real user items not yet reflected in remote
+                    val cleanRemoteForCount = CloudSyncSafetyEngine.stripUntouchedSampleData(decodedCloud)
+                    val remoteHadUntouchedSamples = cleanRemoteForCount.totalItemCount < decodedCloud.totalItemCount
+                    val safeMinCloudCount = if (remoteHadUntouchedSamples) {
+                        cleanRemoteForCount.totalItemCount
+                    } else {
+                        finalCloudCount
+                    }
+                    // Push unified merged backup whenever local device genuinely had real user items or legacy leaked samples need scrubbing
                     if (localRealItems > 0 &&
-                        (mergeRes.preservedLocalCount > 0 || mergeRes.addedFromRemoteCount >= 0)
+                        (mergeRes.preservedLocalCount > 0 || mergeRes.addedFromRemoteCount >= 0 || remoteHadUntouchedSamples)
                     ) {
                         val mergedEncoded = buildCompressedBackup()
                         val mergedRealItems = computeLocalRealUserItemsCount()
                         if (mergedRealItems > 0 &&
                             mergedEncoded.payloadHash != downloaded.payloadHash &&
-                            mergedEncoded.totalItemsCount >= finalCloudCount
+                            mergedEncoded.totalItemsCount >= safeMinCloudCount
                         ) {
                             mergedPushAttempted = true
                             val pushRes = com.example.network.SupabaseSyncService.uploadVaultBackup(
@@ -7031,40 +7082,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun buildCompressedBackup(): com.example.util.BackupEncodingResult = withContext(Dispatchers.IO) {
-        val links = repository.allLinks.first()
-        val actors = repository.allActors.first()
-        val studios = repository.allStudios.first()
-        val bookmarks = bookmarkedIds.value
-        val savedScenes = _savedCatalogScenes.value
-        val (watchedHistory, histClearedAt, histTombstones) = synchronized(historyStateLock) {
-            Triple(_historyScenes.value, historyClearedAtMs, historyDeletedTombstones.toMap())
-        }
-        val savedCreators = _savedOnlyhavenCreators.value
-        val savedPosts = _savedOnlyhavenPosts.value
-        val savedPawchiveCreators = _savedPawchiveCreators.value
-        val savedPawchivePosts = _savedPawchivePosts.value
-        val savedKanimeItems = _savedKanimeItems.value
-        val savedManhwaItems = _savedManhwaItems.value
-        val currentSett = repository.settings.first() ?: settings.value
-
+        val cleanData = CloudSyncSafetyEngine.stripUntouchedSampleData(captureCurrentLocalDecodedData())
         com.example.util.CloudBackupCodec.encode(
-            links = links,
-            actors = actors,
-            studios = studios,
-            bookmarkedIds = bookmarks,
-            savedCatalogScenes = savedScenes,
-            settings = currentSett,
+            links = cleanData.links,
+            actors = cleanData.actors,
+            studios = cleanData.studios,
+            bookmarkedIds = cleanData.bookmarkedIds,
+            savedCatalogScenes = cleanData.savedCatalogScenes,
+            settings = cleanData.settings,
             compress = true,
-            historyScenes = watchedHistory,
-            savedOnlyhavenCreators = savedCreators,
-            savedOnlyhavenPosts = savedPosts,
-            savedPawchiveCreators = savedPawchiveCreators,
-            savedPawchivePosts = savedPawchivePosts,
-            savedKanimeItems = savedKanimeItems,
-            uiPrefs = captureCurrentUiPreferences(),
-            savedManhwaItems = savedManhwaItems,
-            historyClearedAtMs = histClearedAt,
-            historyDeletedIds = histTombstones
+            historyScenes = cleanData.historyScenes,
+            savedOnlyhavenCreators = cleanData.savedOnlyhavenCreators,
+            savedOnlyhavenPosts = cleanData.savedOnlyhavenPosts,
+            savedPawchiveCreators = cleanData.savedPawchiveCreators,
+            savedPawchivePosts = cleanData.savedPawchivePosts,
+            savedKanimeItems = cleanData.savedKanimeItems,
+            uiPrefs = cleanData.uiPrefs,
+            savedManhwaItems = cleanData.savedManhwaItems,
+            historyClearedAtMs = cleanData.historyClearedAtMs,
+            historyDeletedIds = cleanData.historyDeletedIds
         )
     }
 
@@ -8440,18 +8476,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 is CloudUploadSafetyDecision.BlockSilentWipeRisk -> {
-                    supabasePrefs().edit().putBoolean("sb_sync_blocked", true).commit()
-                    _supabaseSyncState.update {
-                        it.copy(
-                            isSyncing = false,
-                            cloudItemsCount = decision.remoteItemsCount.coerceAtLeast(it.cloudItemsCount),
-                            isSyncBlockedByProtection = true,
-                            protectionBannerMessage = decision.reason,
-                            statusMessage = if (silentOnSuccess) it.statusMessage else decision.reason,
-                            isError = !silentOnSuccess
-                        )
+                    // One-time safe verification: if the remote backup only looked larger due to legacy leaked untouched sample rows, allow uploading the cleaned backup
+                    val canCheckLegacySamples = probeRes is com.example.network.CloudVaultProbeResult.Found &&
+                        remoteMeta != null &&
+                        remoteMeta.itemsCount >= 5 &&
+                        isHydratedForUser &&
+                        localRealItems > 0 &&
+                        !allowDestructiveOverwrite &&
+                        encoded.totalItemsCount < (remoteMeta.itemsCount * 0.60).toInt() &&
+                        remoteMeta.payloadHash.isNotBlank() &&
+                        supabasePrefs().getString("sb_last_sample_check_hash", "") != remoteMeta.payloadHash
+                    var allowCleanedUpload = false
+                    if (canCheckLegacySamples && remoteMeta != null) {
+                        val checkDownload = com.example.network.SupabaseSyncService.downloadVaultBackup(
+                            projectUrl = state.projectUrl,
+                            apiKey = state.publishableKey,
+                            accessToken = accessToken,
+                            userId = activeUserId,
+                            knownLocalHashes = knownLocalSnapshotHashes(activeUserId)
+                        ).getOrNull()
+                        val checkDecoded = checkDownload?.let { com.example.util.CloudBackupCodec.decode(it.payload).getOrNull() }
+                        if (checkDownload != null && checkDecoded != null) {
+                            supabasePrefs().edit().putString("sb_last_sample_check_hash", remoteMeta.payloadHash).apply()
+                            val cleanRemote = CloudSyncSafetyEngine.stripUntouchedSampleData(checkDecoded)
+                            if (cleanRemote.totalItemCount < checkDecoded.totalItemCount &&
+                                encoded.totalItemsCount >= cleanRemote.totalItemCount
+                            ) {
+                                expectedRemoteHash = checkDownload.payloadHash
+                                allowCleanedUpload = true
+                            }
+                        }
                     }
-                    return
+                    if (!allowCleanedUpload) {
+                        supabasePrefs().edit().putBoolean("sb_sync_blocked", true).commit()
+                        _supabaseSyncState.update {
+                            it.copy(
+                                isSyncing = false,
+                                cloudItemsCount = decision.remoteItemsCount.coerceAtLeast(it.cloudItemsCount),
+                                isSyncBlockedByProtection = true,
+                                protectionBannerMessage = decision.reason,
+                                statusMessage = if (silentOnSuccess) it.statusMessage else decision.reason,
+                                isError = !silentOnSuccess
+                            )
+                        }
+                        return
+                    }
                 }
 
                 is CloudUploadSafetyDecision.RequireUserConfirmation -> {
@@ -8816,38 +8885,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Raw binary GZIP backup export (eliminates +33% Base64 encoding overhead for local export files)
     suspend fun exportDataBytes(): ByteArray = withContext(Dispatchers.IO) {
-        val links = repository.allLinks.first()
-        val actors = repository.allActors.first()
-        val studios = repository.allStudios.first()
-        val bookmarks = bookmarkedIds.value
-        val savedScenes = _savedCatalogScenes.value
-        val (watchedHistory, histClearedAt, histTombstones) = synchronized(historyStateLock) {
-            Triple(_historyScenes.value, historyClearedAtMs, historyDeletedTombstones.toMap())
-        }
-        val savedCreators = _savedOnlyhavenCreators.value
-        val savedPosts = _savedOnlyhavenPosts.value
-        val savedPawchiveCreators = _savedPawchiveCreators.value
-        val savedPawchivePosts = _savedPawchivePosts.value
-        val savedKanimeItems = _savedKanimeItems.value
-        val savedManhwaItems = _savedManhwaItems.value
-        val currentSett = repository.settings.first() ?: settings.value
+        val cleanData = CloudSyncSafetyEngine.stripUntouchedSampleData(captureCurrentLocalDecodedData())
         com.example.util.CloudBackupCodec.encodeToGzipBytes(
-            links = links,
-            actors = actors,
-            studios = studios,
-            bookmarkedIds = bookmarks,
-            savedCatalogScenes = savedScenes,
-            settings = currentSett,
-            historyScenes = watchedHistory,
-            savedOnlyhavenCreators = savedCreators,
-            savedOnlyhavenPosts = savedPosts,
-            savedPawchiveCreators = savedPawchiveCreators,
-            savedPawchivePosts = savedPawchivePosts,
-            savedKanimeItems = savedKanimeItems,
-            uiPrefs = captureCurrentUiPreferences(),
-            savedManhwaItems = savedManhwaItems,
-            historyClearedAtMs = histClearedAt,
-            historyDeletedIds = histTombstones
+            links = cleanData.links,
+            actors = cleanData.actors,
+            studios = cleanData.studios,
+            bookmarkedIds = cleanData.bookmarkedIds,
+            savedCatalogScenes = cleanData.savedCatalogScenes,
+            settings = cleanData.settings,
+            historyScenes = cleanData.historyScenes,
+            savedOnlyhavenCreators = cleanData.savedOnlyhavenCreators,
+            savedOnlyhavenPosts = cleanData.savedOnlyhavenPosts,
+            savedPawchiveCreators = cleanData.savedPawchiveCreators,
+            savedPawchivePosts = cleanData.savedPawchivePosts,
+            savedKanimeItems = cleanData.savedKanimeItems,
+            uiPrefs = cleanData.uiPrefs,
+            savedManhwaItems = cleanData.savedManhwaItems,
+            historyClearedAtMs = cleanData.historyClearedAtMs,
+            historyDeletedIds = cleanData.historyDeletedIds
         ).gzipBytes
     }
 
@@ -8920,12 +8975,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sampleDatasetMutex.withLock {
                 _isProcessingSampleData.value = true
                 try {
+                    // Use IGNORE so loading sample data locally never overwrites user edits or triggers cloud sync
                     repository.runInTransaction {
-                        repository.insertActors(com.example.data.util.SampleTestDataset.sampleActors)
-                        repository.insertStudios(com.example.data.util.SampleTestDataset.sampleStudios)
-                        repository.insertLinks(com.example.data.util.SampleTestDataset.sampleScenes)
+                        repository.insertActorsIfAbsent(com.example.data.util.SampleTestDataset.sampleActors)
+                        repository.insertStudiosIfAbsent(com.example.data.util.SampleTestDataset.sampleStudios)
+                        repository.insertLinksIfAbsent(com.example.data.util.SampleTestDataset.sampleScenes)
                     }
-                    scheduleAutoCloudSync()
+                    getApplication<Application>()
+                        .getSharedPreferences("vault_prefs", Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("sample_dataset_seeded_once", true)
+                        .commit()
                     val count = com.example.data.util.SampleTestDataset.sampleScenes.size
                     withContext(Dispatchers.Main) {
                         onDone(count)
@@ -8943,29 +9003,90 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sampleDatasetMutex.withLock {
                 _isProcessingSampleData.value = true
                 try {
-                    val sceneIds = com.example.data.util.SampleTestDataset.sampleSceneIds
-                    var count = 0
+                    val existingLinks = repository.allLinks.first()
+                    val existingActors = repository.allActors.first()
+                    val existingStudios = repository.allStudios.first()
+
+                    val untouchedSampleLinksToDelete = existingLinks.filter {
+                        it.id in CloudSyncSafetyEngine.sampleSceneIds && !CloudSyncSafetyEngine.hasCustomSceneEdits(it)
+                    }
+                    val deletedSceneIds = untouchedSampleLinksToDelete.map { it.id }.toSet()
+                    val remainingLinks = existingLinks.filterNot { it.id in deletedSceneIds }
+                    val referencedActorIds = remainingLinks.flatMap { it.actorIds }.toSet()
+                    val referencedStudioIds = remainingLinks.flatMap { it.studioIds }.toSet()
+
+                    val untouchedSampleActorsToDelete = existingActors.filter {
+                        it.id in CloudSyncSafetyEngine.sampleActorIds &&
+                            !CloudSyncSafetyEngine.hasCustomActorEdits(it) &&
+                            it.id !in referencedActorIds
+                    }
+                    val untouchedSampleStudiosToDelete = existingStudios.filter {
+                        it.id in CloudSyncSafetyEngine.sampleStudioIds &&
+                            !CloudSyncSafetyEngine.hasCustomStudioEdits(it) &&
+                            it.id !in referencedStudioIds
+                    }
+
+                    val count = untouchedSampleLinksToDelete.size
                     repository.runInTransaction {
-                        sceneIds.forEach { id ->
-                            repository.deleteLinkById(id)
-                            count++
+                        untouchedSampleLinksToDelete.forEach { link ->
+                            repository.deleteLinkById(link.id)
+                        }
+                        untouchedSampleActorsToDelete.forEach { actor ->
+                            repository.deleteActorById(actor.id)
+                        }
+                        untouchedSampleStudiosToDelete.forEach { studio ->
+                            repository.deleteStudioById(studio.id)
                         }
                     }
+
+                    val editedSampleSceneIds = remainingLinks.mapNotNull { link ->
+                        link.id.trim().takeIf { it in CloudSyncSafetyEngine.sampleSceneIds }
+                    }.toSet()
+                    val cleanupSceneIds = CloudSyncSafetyEngine.sampleSceneIds - editedSampleSceneIds
+
                     var savedChanged = false
                     updateSavedCatalogScenesLocked { current ->
-                        val cleaned = current.filterNot { it.id in sceneIds }
+                        val cleaned = current.filterNot { it.id.trim() in cleanupSceneIds }
                         savedChanged = cleaned.size != current.size
                         cleaned
                     }
                     if (savedChanged) {
                         awaitAndPersistLatestSavedCatalogScenes()
                     }
+
+                    val bookmarksChanged = synchronized(bookmarksStateLock) {
+                        val curr = bookmarkedIds.value
+                        val cleaned = curr.filterNotTo(LinkedHashSet()) { it.trim() in cleanupSceneIds }
+                        if (cleaned.size != curr.size) {
+                            bookmarkedIds.value = cleaned
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (bookmarksChanged) {
+                        persistLatestBookmarkedIds()
+                    }
+
+                    val historyChanged = synchronized(historyStateLock) {
+                        val curr = _historyScenes.value
+                        val cleaned = curr.filterNot { it.id.trim() in cleanupSceneIds }
+                        if (cleaned.size != curr.size) {
+                            _historyScenes.value = cleaned
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (historyChanged) {
+                        awaitAndPersistLatestHistoryScenes()
+                    }
+
                     getApplication<Application>()
                         .getSharedPreferences("vault_prefs", Context.MODE_PRIVATE)
                         .edit()
                         .putBoolean("sample_dataset_seeded_once", true)
                         .commit()
-                    scheduleAutoCloudSync()
                     withContext(Dispatchers.Main) {
                         onDone(count)
                     }

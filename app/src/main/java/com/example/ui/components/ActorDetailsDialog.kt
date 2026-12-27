@@ -124,6 +124,21 @@ fun ActorDetailsDialog(
     var fetchedImages by remember(actor.id, isJavActor, cleanPresetImageUrl) { mutableStateOf<List<String>>(initialActorImages) }
     var hasFetchedRemoteImages by remember(actor.id, isJavActor) { mutableStateOf(false) }
     var isFetchingImages by remember(actor.id, isJavActor) { mutableStateOf(false) }
+    var hasSubmittedAction by remember(actor.id) { mutableStateOf(false) }
+    val latestUrlsToEvict by rememberUpdatedState(
+        (fetchedImages + listOf(actor.imageUrl, editedImageUrl, selectedImageUrl))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    )
+    DisposableEffect(actor.id) {
+        onDispose {
+            com.example.util.ProfileImageOptimizer.evictEphemeralActorPreviewCache(
+                context = context,
+                rawUrls = latestUrlsToEvict
+            )
+        }
+    }
     val haptic = LocalHapticFeedback.current
     var resetRotationTarget by remember { mutableFloatStateOf(0f) }
     val resetRotation by animateFloatAsState(
@@ -156,7 +171,7 @@ fun ActorDetailsDialog(
             .data(candidateUrl)
             .size(256, 256)
             .precision(coil.size.Precision.INEXACT)
-            .diskCachePolicy(CachePolicy.DISABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
             .allowHardware(true)
             .apply {
                 com.example.util.ProfileImageOptimizer.defaultRefererForImageUrl(candidateUrl)?.let {
@@ -220,7 +235,6 @@ fun ActorDetailsDialog(
     val accent = LocalAccentColor.current
     val isLight = isAppLightTheme()
     val circleBorderColor = if (isLight) Color.Black else Color.White
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     SettingsModalBottomSheet(
         title = when (sheetMode) {
@@ -228,23 +242,26 @@ fun ActorDetailsDialog(
             ActorDetailsSheetMode.CONFIRM_DELETE -> "Delete Actor"
             ActorDetailsSheetMode.DETAILS -> "Actor Details"
         },
-        onDismissRequest = {
+        onDismissRequest = onDismiss,
+        interceptDismiss = {
             when {
-                sheetMode == ActorDetailsSheetMode.CONFIRM_DELETE -> sheetMode = ActorDetailsSheetMode.DETAILS
-                sheetMode == ActorDetailsSheetMode.ADJUST_PHOTO && !adjustOnlyMode -> sheetMode = ActorDetailsSheetMode.DETAILS
-                else -> onDismiss()
+                sheetMode == ActorDetailsSheetMode.CONFIRM_DELETE -> {
+                    sheetMode = ActorDetailsSheetMode.DETAILS
+                    true
+                }
+                sheetMode == ActorDetailsSheetMode.ADJUST_PHOTO && !adjustOnlyMode -> {
+                    sheetMode = ActorDetailsSheetMode.DETAILS
+                    true
+                }
+                else -> false
             }
         },
-        sheetState = sheetState,
+        animateSize = false,
         colors = settingsColors,
         showHeader = false
     ) {
-        androidx.activity.compose.BackHandler(
-            enabled = sheetMode == ActorDetailsSheetMode.CONFIRM_DELETE ||
-                (sheetMode == ActorDetailsSheetMode.ADJUST_PHOTO && !adjustOnlyMode)
-        ) {
-            sheetMode = ActorDetailsSheetMode.DETAILS
-        }
+        val closeSheet = LocalBottomSheetForceDismiss.current ?: onDismiss
+        val isSheetDismissing = LocalBottomSheetIsDismissing.current
         AnimatedContent(
             targetState = sheetMode,
             transitionSpec = {
@@ -297,7 +314,7 @@ fun ActorDetailsDialog(
                                     )
                                 }
                                 SettingsBottomSheetCloseButton(
-                                    onClick = onDismiss,
+                                    onClick = closeSheet,
                                     colors = settingsColors
                                 )
                             }
@@ -384,7 +401,10 @@ fun ActorDetailsDialog(
                                     editedImageUrl = newValue
                                     selectedImageUrl = newValue
                                     val trimmed = newValue.trim()
-                                    if (trimmed.isNotEmpty() && kotlin.math.abs(newValue.length - prevValue.length) > 5) {
+                                    if (newValue.length > prevValue.length + 5 &&
+                                        com.example.network.SupabaseSyncService.sanitizeAvatarUrl(trimmed) != null &&
+                                        trimmed != prevValue.trim()
+                                    ) {
                                         pendingPastedImageUrl = trimmed
                                     }
                                 },
@@ -457,9 +477,11 @@ fun ActorDetailsDialog(
 
                     SettingsBottomSheetActionRow(
                         secondaryLabel = "Close",
-                        onSecondaryClick = onDismiss,
+                        onSecondaryClick = closeSheet,
                         primaryLabel = "Save",
                         onPrimaryClick = {
+                            if (hasSubmittedAction || isSheetDismissing) return@SettingsBottomSheetActionRow
+                            hasSubmittedAction = true
                             val cleanSavedUrl = editedImageUrl.trim().ifBlank { actor.imageUrl.trim() }
                             val urlChangedWithoutAdjust = cleanSavedUrl != actor.imageUrl.trim() &&
                                 cleanSavedUrl != preAdjustImageUrl.trim()
@@ -494,9 +516,9 @@ fun ActorDetailsDialog(
                                 isJavStash = isJavActor
                             )
                             onSave(updatedActor)
-                            onDismiss()
+                            closeSheet()
                         },
-                        primaryEnabled = editedName.isNotBlank() && !isDuplicateName,
+                        primaryEnabled = editedName.isNotBlank() && !isDuplicateName && !hasSubmittedAction && !isSheetDismissing,
                         useAccentPrimary = true,
                         primaryTestTag = "actor_details_save_button",
                         colors = settingsColors
@@ -537,7 +559,7 @@ fun ActorDetailsDialog(
                             },
                             trailingAction = {
                                 SettingsBottomSheetCloseButton(
-                                    onClick = onDismiss,
+                                    onClick = closeSheet,
                                     colors = settingsColors
                                 )
                             },
@@ -613,7 +635,7 @@ fun ActorDetailsDialog(
                                     .clickable(
                                         role = Role.Button,
                                         onClick = {
-                                            if (adjustOnlyMode) onDismiss() else sheetMode = ActorDetailsSheetMode.DETAILS
+                                            if (adjustOnlyMode) closeSheet() else sheetMode = ActorDetailsSheetMode.DETAILS
                                         }
                                     )
                                     .testTag("adjust_photo_back_button")
@@ -667,20 +689,6 @@ fun ActorDetailsDialog(
                     )
 
                     val currentPreviewUrl = selectedImageUrl.ifBlank { actor.imageUrl }.trim()
-                    DisposableEffect(currentMode) {
-                        onDispose {
-                            if (currentMode == ActorDetailsSheetMode.ADJUST_PHOTO) {
-                                val urlsToEvict = (fetchedImages + listOf(actor.imageUrl, editedImageUrl, selectedImageUrl))
-                                    .map { it.trim() }
-                                    .filter { it.isNotEmpty() }
-                                    .distinct()
-                                com.example.util.ProfileImageOptimizer.evictEphemeralActorPreviewCache(
-                                    context = context,
-                                    rawUrls = urlsToEvict
-                                )
-                            }
-                        }
-                    }
 
                     var isOriginalLoading by remember(currentPreviewUrl) { mutableStateOf(currentPreviewUrl.isNotEmpty()) }
                     var isOriginalError by remember(currentPreviewUrl) { mutableStateOf(false) }
@@ -1005,9 +1013,11 @@ fun ActorDetailsDialog(
 
                     SettingsBottomSheetActionRow(
                         secondaryLabel = if (adjustOnlyMode) "Cancel" else "Back",
-                        onSecondaryClick = { if (adjustOnlyMode) onDismiss() else sheetMode = ActorDetailsSheetMode.DETAILS },
+                        onSecondaryClick = { if (adjustOnlyMode) closeSheet() else sheetMode = ActorDetailsSheetMode.DETAILS },
                         primaryLabel = "Save",
                         onPrimaryClick = {
+                            if (hasSubmittedAction || isSheetDismissing) return@SettingsBottomSheetActionRow
+                            hasSubmittedAction = true
                             val cleanSavedUrl = selectedImageUrl.trim().ifBlank { actor.imageUrl.trim() }
                             val preservedOriginal = actor.originalImageUrl?.trim()?.takeIf { it.isNotEmpty() }
                                 ?: actor.imageUrl.trim().takeIf { it.isNotEmpty() }
@@ -1025,8 +1035,9 @@ fun ActorDetailsDialog(
                                 isJavStash = isJavActor
                             )
                             onSave(updatedActor)
-                            onDismiss()
+                            closeSheet()
                         },
+                        primaryEnabled = !hasSubmittedAction && !isSheetDismissing,
                         useAccentPrimary = true,
                         primaryTestTag = "actor_adjust_save_button",
                         colors = settingsColors

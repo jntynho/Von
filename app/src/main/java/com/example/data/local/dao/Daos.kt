@@ -18,6 +18,9 @@ interface LinkDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLinks(links: List<LinkEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertLinksIfAbsent(links: List<LinkEntity>)
+
     @Update
     suspend fun updateLink(link: LinkEntity)
 
@@ -41,6 +44,9 @@ interface ActorDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertActors(actors: List<ActorEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertActorsIfAbsent(actors: List<ActorEntity>)
 
     @Update
     suspend fun updateActor(actor: ActorEntity)
@@ -90,6 +96,9 @@ interface StudioDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStudios(studios: List<StudioEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertStudiosIfAbsent(studios: List<StudioEntity>)
 
     @Update
     suspend fun updateStudio(studio: StudioEntity)

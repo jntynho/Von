@@ -102,7 +102,16 @@ object Xxxclub {
     private val SHORT_DATE_REGEX = Regex("^(\\d{2})\\s+(\\d{2})\\s+(\\d{2})$")
     private val CAT_LINK_ID_REGEX = Regex("/(?:torrents/search|category|browse|cat)/(\\d+)(?:/|\\?|$)")
     private val CAT_1080_REGEX = Regex("(?i)(1080p?\\s*/\\s*full\\s*hd|full\\s*hd\\s*/\\s*1080p?)")
+    private const val KEY_SMART_DATE_SEARCH_ENABLED = "smart_month_day_search_enabled"
+    private val SMART_APOSTROPHE_REGEX = Regex("[\u2018\u2019`´]")
+    private val POSSESSIVE_SUFFIX_REGEX = Regex("(?i)'s\\b|(?<=\\p{L})'(?=\\s|$)")
     private val CAT_2160_REGEX = Regex("(?i)(2160p?\\s*/\\s*uhd\\s*/\\s*4k|2160p?\\s*/\\s*4k|4k\\s*/\\s*uhd|uhd\\s*/\\s*4k)")
+
+    private val _smartDateSearchEnabled = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val smartDateSearchEnabled: kotlinx.coroutines.flow.StateFlow<Boolean> = _smartDateSearchEnabled
+
+    @Volatile
+    private var smartDatePrefHydrated = false
 
     private val hostSemaphores = ConcurrentHashMap<String, Semaphore>()
     private val webViewSemaphore = Semaphore(1)
@@ -192,6 +201,30 @@ object Xxxclub {
             activeActivityRef = WeakReference(context)
         }
         restorePersistedSessionIfNeeded(appCtx)
+        hydrateSmartDateSearch(appCtx)
+    }
+
+    fun hydrateSmartDateSearch(context: Context) {
+        if (smartDatePrefHydrated) return
+        synchronized(this) {
+            if (smartDatePrefHydrated) return
+            runCatching {
+                val prefs = context.applicationContext.getSharedPreferences(CF_PREFS_NAME, Context.MODE_PRIVATE)
+                _smartDateSearchEnabled.value = prefs.getBoolean(KEY_SMART_DATE_SEARCH_ENABLED, false)
+                smartDatePrefHydrated = true
+            }
+        }
+    }
+
+    fun setSmartDateSearchEnabled(context: Context, enabled: Boolean) {
+        _smartDateSearchEnabled.value = enabled
+        smartDatePrefHydrated = true
+        runCatching {
+            context.applicationContext.getSharedPreferences(CF_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SMART_DATE_SEARCH_ENABLED, enabled)
+                .apply()
+        }
     }
 
     private fun getLiveActivity(): Activity? =
@@ -216,7 +249,20 @@ object Xxxclub {
         URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20")
 
     internal fun unescapeHtmlEntities(raw: String): String =
-        raw.replace("&amp;", "&").replace("&#38;", "&").replace("&quot;", "\"").trim()
+        raw.replace("&amp;", "&")
+            .replace("&#38;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#039;", "'")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .trim()
+
+    internal fun cleanForSmartMatch(raw: String): String =
+        unescapeHtmlEntities(raw)
+            .replace(SMART_APOSTROPHE_REGEX, "'")
+            .replace(POSSESSIVE_SUFFIX_REGEX, "")
+            .replace(WHITESPACE_REGEX, " ")
+            .trim()
 
     internal fun resolveXxxclubUrl(href: String): String {
         val clean = href.trim()
@@ -1324,7 +1370,7 @@ object Xxxclub {
         return WHITESPACE_REGEX.replace(noPunct, "").trim()
     }
 
-    private fun buildDateMatchTokens(dateStr: String): Set<String> {
+    private fun buildDateMatchTokens(dateStr: String, extendedFormats: Boolean = false): Set<String> {
         val parts = dateStr.trim().split(WHITESPACE_REGEX)
         if (parts.size != 3) return emptySet()
         val yy = parts[0]
@@ -1332,7 +1378,7 @@ object Xxxclub {
         val dd = parts[2]
         if (yy.length != 2 || mm.length != 2 || dd.length != 2) return emptySet()
         val yyyy = if ((yy.toIntOrNull() ?: 0) >= 70) "19$yy" else "20$yy"
-        return linkedSetOf(
+        val primary = linkedSetOf(
             "$yy $mm $dd",
             "$yy.$mm.$dd",
             "$yy-$mm-$dd",
@@ -1341,6 +1387,38 @@ object Xxxclub {
             "$yyyy.$mm.$dd",
             "$yyyy-$mm-$dd",
             "$yyyy/$mm/$dd"
+        )
+        if (!extendedFormats) return primary
+        return linkedSetOf<String>().apply {
+            addAll(primary)
+            add("$mm $dd $yyyy")
+            add("$mm.$dd.$yyyy")
+            add("$mm-$dd-$yyyy")
+            add("$mm/$dd/$yyyy")
+            add("$mm $dd $yy")
+            add("$mm.$dd.$yy")
+            add("$mm-$dd-$yy")
+            add("$mm/$dd/$yy")
+        }
+    }
+
+    private fun buildSwappedDateMatchTokens(dateStr: String): Set<String> {
+        val parts = dateStr.trim().split(WHITESPACE_REGEX)
+        if (parts.size != 3) return emptySet()
+        val yy = parts[0]
+        val mm = parts[1]
+        val dd = parts[2]
+        if (yy.length != 2 || mm.length != 2 || dd.length != 2 || mm == dd) return emptySet()
+        val yyyy = if ((yy.toIntOrNull() ?: 0) >= 70) "19$yy" else "20$yy"
+        return linkedSetOf(
+            "$dd $mm $yyyy",
+            "$dd.$mm.$yyyy",
+            "$dd-$mm-$yyyy",
+            "$dd/$mm/$yyyy",
+            "$dd $mm $yy",
+            "$dd.$mm.$yy",
+            "$dd-$mm-$yy",
+            "$dd/$mm/$yy"
         )
     }
 
@@ -1353,7 +1431,8 @@ object Xxxclub {
         title: String?,
         actors: List<String>,
         studios: List<String>,
-        dateStr: String
+        dateStr: String,
+        smartDateMode: Boolean = false
     ): List<String> {
         val cleanActors = actors.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val rawStudio = studios.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
@@ -1366,10 +1445,21 @@ object Xxxclub {
             rawStudio
         }
         val normStudio = normalizeStudioName(effectiveRawStudio)
-        val firstActor = cleanActors.firstOrNull().orEmpty()
+        val firstActorRaw = cleanActors.firstOrNull().orEmpty()
+        val firstActor = if (smartDateMode) cleanForSmartMatch(firstActorRaw) else firstActorRaw
+        val queryDate = if (smartDateMode) {
+            val parts = dateStr.trim().split(WHITESPACE_REGEX)
+            if (parts.size == 3 && parts[1].length == 2 && parts[2].length == 2) {
+                "${parts[1]} ${parts[2]}"
+            } else {
+                dateStr
+            }
+        } else {
+            dateStr
+        }
 
         val singleQuery = replaceScorelandToken(
-            listOf(normStudio, dateStr, firstActor)
+            listOf(normStudio, queryDate, firstActor)
                 .filter { it.isNotBlank() }
                 .joinToString(" ")
         )
@@ -1379,7 +1469,8 @@ object Xxxclub {
     private fun countMatchedActors(
         lowerTitle: String,
         matchedDateToken: String?,
-        actors: List<String>
+        actors: List<String>,
+        smartMatch: Boolean = false
     ): Int {
         if (actors.isEmpty()) return 0
 
@@ -1389,7 +1480,8 @@ object Xxxclub {
         } else {
             lowerTitle
         }
-        val targetSegment = postDateRaw.ifBlank { lowerTitle }
+        val baseSegment = postDateRaw.ifBlank { lowerTitle }
+        val targetSegment = if (smartMatch) cleanForSmartMatch(baseSegment).lowercase(Locale.US) else baseSegment
         val targetCompact = targetSegment.replace(NON_ALNUM_REGEX, "")
         val targetTokens = NON_ALNUM_SPACE_REGEX.replace(targetSegment, " ")
             .split(WHITESPACE_REGEX)
@@ -1398,8 +1490,9 @@ object Xxxclub {
 
         var matchedCount = 0
         for (rawActor in actors.distinct()) {
-            val cleaned = rawActor.lowercase(Locale.US).trim()
-            if (cleaned.isEmpty()) continue
+            val cleanedBase = rawActor.lowercase(Locale.US).trim()
+            if (cleanedBase.isEmpty()) continue
+            val cleaned = if (smartMatch) cleanForSmartMatch(cleanedBase).lowercase(Locale.US) else cleanedBase
             val actorCompact = cleaned.replace(NON_ALNUM_REGEX, "")
             val actorTokens = NON_ALNUM_SPACE_REGEX.replace(cleaned, " ")
                 .split(WHITESPACE_REGEX)
@@ -1423,7 +1516,9 @@ object Xxxclub {
         dateTokens: Set<String>,
         normStudio: String,
         actors: List<String>,
-        sourceCategory: String = ""
+        sourceCategory: String = "",
+        swappedDateTokens: Set<String> = emptySet(),
+        smartDateMode: Boolean = false
     ): List<TorrentCandidate> {
         if (html.isBlank()) return emptyList()
         val doc = Jsoup.parse(html)
@@ -1453,16 +1548,26 @@ object Xxxclub {
             val href = titleElem.attr("href").trim()
             if (rawTitle.isBlank() || href.isBlank()) continue
 
-            val lowerTitle = rawTitle.lowercase(Locale.US)
+            val lowerTitle = (if (smartDateMode) unescapeHtmlEntities(rawTitle) else rawTitle).lowercase(Locale.US)
             if (lowerTitle.contains("vp9")) continue
             if (lowerTitle.contains("480p") || lowerTitle.contains("720p") ||
                 lowerTitle.contains(" sd ") || lowerTitle.contains("-sd") ||
                 SD_WORD_PATTERN.matcher(lowerTitle).find()
             ) continue
 
-            val matchedDateToken = if (dateTokens.isNotEmpty()) {
-                dateTokens.firstOrNull { lowerTitle.contains(it) } ?: continue
+            val primaryDateMatch = if (dateTokens.isNotEmpty()) {
+                dateTokens.firstOrNull { lowerTitle.contains(it) }
             } else null
+            val swappedDateMatch = if (primaryDateMatch == null && swappedDateTokens.isNotEmpty()) {
+                swappedDateTokens.firstOrNull { lowerTitle.contains(it) }
+            } else null
+            val matchedDateToken = when {
+                dateTokens.isEmpty() && swappedDateTokens.isEmpty() -> null
+                primaryDateMatch != null -> primaryDateMatch
+                swappedDateMatch != null -> swappedDateMatch
+                else -> continue
+            }
+            val isPrimaryDateMatch = primaryDateMatch != null
 
             val categoryElems = row.select(
                 "[class*=\"cat\"], [class*=\"category\"], a[href*=\"/category/\"], a[href*=\"/browse/\"], a[href*=\"/torrents/search/\"], td.cat, span.cat, img[alt], img[title]"
@@ -1505,7 +1610,12 @@ object Xxxclub {
 
             val titleCompact = lowerTitle.replace(NON_ALNUM_REGEX, "")
             val studioMatched = studioCompact.isNotEmpty() && titleCompact.contains(studioCompact)
-            val matchedActorCount = countMatchedActors(lowerTitle, matchedDateToken, cleanActors)
+            val matchedActorCount = countMatchedActors(
+                lowerTitle = lowerTitle,
+                matchedDateToken = matchedDateToken,
+                actors = cleanActors,
+                smartMatch = smartDateMode
+            )
             val actorMatched = matchedActorCount > 0
 
             if (cleanActors.isNotEmpty()) {
@@ -1522,6 +1632,7 @@ object Xxxclub {
             val score = (if (studioMatched) 50 else 0) +
                 (if (actorMatched) 50 + ((matchedActorCount - 1) * 15) else 0) +
                 (if (dateTokens.isNotEmpty()) 20 else 0) +
+                (if (smartDateMode && isPrimaryDateMatch) 5 else 0) +
                 (if (embeddedMagnet != null) 15 else 0) +
                 (if (is1080p) 8 else 0) +
                 (if (is4k) 6 else 0) +
@@ -1673,9 +1784,12 @@ object Xxxclub {
         context: Context? = null
     ): TorrentSearchResult? = withContext(Dispatchers.IO) {
         if (hasJavCode(title)) return@withContext null
+        if (context != null) hydrateSmartDateSearch(context)
+        val useSmartMode = _smartDateSearchEnabled.value
 
         val dateStr = formatSceneDate(assignedDateMs)
-        val dateTokens = buildDateMatchTokens(dateStr)
+        val dateTokens = buildDateMatchTokens(dateStr, extendedFormats = useSmartMode)
+        val swappedDateTokens = if (useSmartMode) buildSwappedDateMatchTokens(dateStr) else emptySet()
 
         val rawStudio = studios.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         val effectiveStudio = if (rawStudio.isBlank() &&
@@ -1691,7 +1805,8 @@ object Xxxclub {
             title = title,
             actors = actors,
             studios = studios,
-            dateStr = dateStr
+            dateStr = dateStr,
+            smartDateMode = useSmartMode
         )
         if (queries.isEmpty()) return@withContext null
 
@@ -1707,7 +1822,9 @@ object Xxxclub {
                 dateTokens = dateTokens,
                 normStudio = normStudio,
                 actors = actors,
-                sourceCategory = "all"
+                sourceCategory = "all",
+                swappedDateTokens = swappedDateTokens,
+                smartDateMode = useSmartMode
             )
             buildResultFromCandidates(candidates, query, context)?.takeIf { it.hasResult }
         } catch (e: Exception) {

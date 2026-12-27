@@ -415,19 +415,24 @@ object ProfileImageOptimizer {
         evictCoilCache: Boolean = true
     ) {
         val key = rawUrl?.let { actorFramingKey(it, posX, posY, zoom) }
+        var changed = false
         if (key != null) {
             val removed = actorCacheIndex.remove(key)
+            if (removed != null) changed = true
             runCatching {
-                removed?.file?.delete()
+                if (removed?.file?.delete() == true) changed = true
                 val dir = actorMediaDir(context)
-                File(dir, "act_${key}.img").takeIf { it.exists() }?.delete()
-                File(dir, "act_${key}.meta").takeIf { it.exists() }?.delete()
+                if (File(dir, "act_${key}.img").takeIf { it.exists() }?.delete() == true) changed = true
+                if (File(dir, "act_${key}.meta").takeIf { it.exists() }?.delete() == true) changed = true
             }
         }
-        if (evictCoilCache) {
+        if (evictCoilCache && !rawUrl.isNullOrBlank()) {
             evictCoilCacheForUrl(context, rawUrl)
+            changed = true
         }
-        _actorMediaVersion.update { it + 1 }
+        if (changed) {
+            _actorMediaVersion.update { it + 1 }
+        }
     }
 
     fun pruneOrphanedActorCache(context: Context, activeFramingKeys: Set<String>) {

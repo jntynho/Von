@@ -97,6 +97,8 @@ import kotlinx.coroutines.launch
  */
 val LocalBottomSheetDismiss = compositionLocalOf<(() -> Unit)?> { null }
 
+val LocalBottomSheetForceDismiss = compositionLocalOf<(() -> Unit)?> { null }
+
 val LocalBottomSheetIsDismissing = compositionLocalOf { false }
 
 @Stable
@@ -110,6 +112,7 @@ class BottomSheetEntryState(
     scrimColor: Color,
     dragHandle: (@Composable () -> Unit)?,
     dismissEnabled: Boolean = true,
+    interceptDismiss: (() -> Boolean)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var onDismissRequest by mutableStateOf(onDismissRequest)
@@ -120,6 +123,7 @@ class BottomSheetEntryState(
     var scrimColor by mutableStateOf(scrimColor)
     var dragHandle by mutableStateOf(dragHandle)
     var dismissEnabled by mutableStateOf(dismissEnabled)
+    var interceptDismiss by mutableStateOf(interceptDismiss)
     var content by mutableStateOf(content)
 }
 
@@ -168,6 +172,7 @@ fun UnifiedBottomSheetHost(
                     scrimColor = entry.scrimColor,
                     dragHandle = entry.dragHandle,
                     dismissEnabled = entry.dismissEnabled,
+                    interceptDismiss = entry.interceptDismiss,
                     useDialogWindow = false,
                     content = entry.content
                 )
@@ -192,6 +197,7 @@ fun UnifiedAnimatedBottomSheet(
     scrimColor: Color = Color.Black.copy(alpha = 0.65f),
     dragHandle: (@Composable () -> Unit)? = { SettingsBottomSheetDragHandle() },
     dismissEnabled: Boolean = true,
+    interceptDismiss: (() -> Boolean)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val hostState = LocalBottomSheetHost.current
@@ -207,6 +213,7 @@ fun UnifiedAnimatedBottomSheet(
                 scrimColor = scrimColor,
                 dragHandle = dragHandle,
                 dismissEnabled = dismissEnabled,
+                interceptDismiss = interceptDismiss,
                 content = content
             )
         }
@@ -219,6 +226,7 @@ fun UnifiedAnimatedBottomSheet(
             entry.scrimColor = scrimColor
             entry.dragHandle = dragHandle
             entry.dismissEnabled = dismissEnabled
+            entry.interceptDismiss = interceptDismiss
             entry.content = content
         }
         DisposableEffect(hostState, entry) {
@@ -237,6 +245,7 @@ fun UnifiedAnimatedBottomSheet(
             scrimColor = scrimColor,
             dragHandle = dragHandle,
             dismissEnabled = dismissEnabled,
+            interceptDismiss = interceptDismiss,
             useDialogWindow = true,
             content = content
         )
@@ -253,12 +262,14 @@ private fun UnifiedAnimatedBottomSheetOverlay(
     scrimColor: Color = Color.Black.copy(alpha = 0.65f),
     dragHandle: (@Composable () -> Unit)? = { SettingsBottomSheetDragHandle() },
     dismissEnabled: Boolean = true,
+    interceptDismiss: (() -> Boolean)? = null,
     useDialogWindow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val latestOnDismiss by rememberUpdatedState(onDismissRequest)
     val latestDismissEnabled by rememberUpdatedState(dismissEnabled)
+    val latestInterceptDismiss by rememberUpdatedState(interceptDismiss)
     val transitionProgress = remember { Animatable(0f) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
@@ -273,7 +284,7 @@ private fun UnifiedAnimatedBottomSheetOverlay(
         return (transitionProgress.value - (dragOffsetPx / h)).coerceIn(0f, 1f)
     }
 
-    val animateDismiss: () -> Unit = remember {
+    val forceDismiss: () -> Unit = remember {
         {
             if (!isDismissing && latestDismissEnabled) {
                 isDismissing = true
@@ -286,6 +297,27 @@ private fun UnifiedAnimatedBottomSheetOverlay(
                     } finally {
                         latestOnDismiss()
                     }
+                    // Safety net: if caller did not unmount this sheet, restore state so it cannot freeze.
+                    kotlinx.coroutines.delay(80L)
+                    isDismissing = false
+                    transitionProgress.animateTo(1f, animationSpec = AppMotion.DefaultFloatSpec)
+                }
+            }
+        }
+    }
+
+    val animateDismiss: () -> Unit = remember {
+        {
+            if (!isDismissing && latestDismissEnabled) {
+                if (latestInterceptDismiss?.invoke() == true) {
+                    if (dragOffsetPx > 0f) {
+                        dragOffsetPx = 0f
+                        scope.launch {
+                            transitionProgress.animateTo(1f, animationSpec = AppMotion.DefaultFloatSpec)
+                        }
+                    }
+                } else {
+                    forceDismiss()
                 }
             }
         }
@@ -299,13 +331,23 @@ private fun UnifiedAnimatedBottomSheetOverlay(
                 val startProgress = currentEffectiveProgress()
                 dragOffsetPx = 0f
                 if (shouldDismiss) {
-                    isDismissing = true
-                    scope.launch {
-                        try {
+                    if (latestInterceptDismiss?.invoke() == true) {
+                        scope.launch {
                             transitionProgress.snapTo(startProgress)
-                            transitionProgress.animateTo(0f, animationSpec = AppMotion.DefaultFloatSpec)
-                        } finally {
-                            latestOnDismiss()
+                            transitionProgress.animateTo(1f, animationSpec = AppMotion.DefaultFloatSpec)
+                        }
+                    } else {
+                        isDismissing = true
+                        scope.launch {
+                            try {
+                                transitionProgress.snapTo(startProgress)
+                                transitionProgress.animateTo(0f, animationSpec = AppMotion.DefaultFloatSpec)
+                            } finally {
+                                latestOnDismiss()
+                            }
+                            kotlinx.coroutines.delay(80L)
+                            isDismissing = false
+                            transitionProgress.animateTo(1f, animationSpec = AppMotion.DefaultFloatSpec)
                         }
                     }
                 } else {
@@ -373,6 +415,7 @@ private fun UnifiedAnimatedBottomSheetOverlay(
 
         CompositionLocalProvider(
             LocalBottomSheetDismiss provides animateDismiss,
+            LocalBottomSheetForceDismiss provides forceDismiss,
             LocalBottomSheetIsDismissing provides isDismissing
         ) {
             Box(
@@ -533,6 +576,8 @@ fun SettingsModalBottomSheet(
     showCloseButton: Boolean = true,
     showHeader: Boolean = true,
     dismissEnabled: Boolean = true,
+    interceptDismiss: (() -> Boolean)? = null,
+    animateSize: Boolean = true,
     contentPaddingHorizontal: Dp = SettingsTokens.PageGutter,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -544,13 +589,17 @@ fun SettingsModalBottomSheet(
         scrimColor = Color.Black.copy(alpha = if (colors.isLight) 0.40f else 0.65f),
         dragHandle = { SettingsBottomSheetDragHandle(colors = colors) },
         dismissEnabled = dismissEnabled,
+        interceptDismiss = interceptDismiss,
         modifier = modifier
     ) {
         val animatedDismiss = LocalBottomSheetDismiss.current ?: onDismissRequest
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize(animationSpec = AppMotion.DefaultIntSizeSpec)
+                .then(
+                    if (animateSize) Modifier.animateContentSize(animationSpec = AppMotion.DefaultIntSizeSpec)
+                    else Modifier
+                )
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(horizontal = contentPaddingHorizontal)
                 .padding(bottom = 16.dp)

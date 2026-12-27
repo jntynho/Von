@@ -1374,10 +1374,11 @@ fun ActorScreen(
         val stashApiKey = settings.stashDbApiKey.ifBlank { TestDefaults.STASHDB_KEY }
         val activeApiKey = if (effectiveIsJavStash) javApiKey else stashApiKey
 
+        val existingActorNames = remember(allActors) { allActors.map { it.name } }
         ActorDetailsDialog(
             actor = targetEntity,
             stashDbApiKey = activeApiKey,
-            existingNames = allActors.map { it.name },
+            existingNames = existingActorNames,
             showDeleteOption = isManualActor,
             onDismiss = { showEditDialog = false },
             onSave = { updated ->
