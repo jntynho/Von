@@ -20,7 +20,7 @@ import com.example.data.local.entity.*
         PendingUpcomingReleaseEntity::class,
         DownloadEntity::class
     ],
-    version = 53,
+    version = 54,
     exportSchema = false
 )
 @TypeConverters(RoomConverters::class)
@@ -493,6 +493,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_53_54 = object : androidx.room.migration.Migration(53, 54) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE links ADD COLUMN streamMode TEXT NOT NULL DEFAULT 'STREAM'"
+                )
+                db.execSQL(
+                    "ALTER TABLE links ADD COLUMN partUrls TEXT NOT NULL DEFAULT '[]'"
+                )
+            }
+        }
+
         private const val INTEGRITY_PREFS_NAME = "db_integrity_prefs"
         private const val KEY_DB_EPOCH_ID = "db_epoch_id"
         private const val KEY_DB_DESTRUCTIVE_MIGRATION_COUNT = "db_destructive_migration_count"
@@ -567,7 +578,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_49_50,
                         MIGRATION_50_51,
                         MIGRATION_51_52,
-                        MIGRATION_52_53
+                        MIGRATION_52_53,
+                        MIGRATION_53_54
                     )
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {

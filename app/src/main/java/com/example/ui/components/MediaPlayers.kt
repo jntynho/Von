@@ -461,8 +461,11 @@ fun CoreMediaPlayer(
     }
 
     var resolvedPlaybackUrl by remember(effectiveQuality) {
-        val sessionUrl = if (playerSession.lastRawUrl == effectiveQuality?.url) playerSession.lastResolvedStreamUrl else null
-        mutableStateOf(sessionUrl ?: effectiveQuality?.url)
+        val sessionUrl = if (playerSession.lastRawUrl == effectiveQuality?.url) {
+            playerSession.lastExternalStreamUrl ?: playerSession.lastResolvedStreamUrl
+        } else null
+        val fallbackDirect = effectiveQuality?.parts?.firstOrNull()?.url ?: effectiveQuality?.url
+        mutableStateOf(sessionUrl ?: fallbackDirect)
     }
     var resolvedPlaybackHeaders by remember(effectiveQuality, defaultHeaders) {
         val sessionHdrs = if (playerSession.lastRawUrl == effectiveQuality?.url && playerSession.lastResolvedHeaders.isNotEmpty()) {
@@ -523,6 +526,13 @@ fun CoreMediaPlayer(
         },
         onError = { title, details ->
             isBuffering = false
+            val isParsingOrFormatFailure = title.contains("PARSING", ignoreCase = true) ||
+                title.contains("UNRECOGNIZED", ignoreCase = true) ||
+                details.contains("UnrecognizedInputFormat", ignoreCase = true) ||
+                details.contains("None of the available extractors", ignoreCase = true)
+            if (isParsingOrFormatFailure && tryAdvanceFallbackOrQuality(true)) {
+                return@BindPlayerStateListener
+            }
             if (activeQualityIndex < qualities.lastIndex &&
                 (title.contains("Codec", ignoreCase = true) || title.contains("Decoder", ignoreCase = true) || title.contains("Limits", ignoreCase = true) || title.contains("Unsupported", ignoreCase = true))
             ) {

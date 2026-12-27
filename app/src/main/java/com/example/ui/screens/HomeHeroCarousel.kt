@@ -46,8 +46,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -694,6 +696,17 @@ private fun HeroSlidePage(
         wasMemoryCacheHit = wasMemoryCacheHit || hasCompletedInitialLoad,
         label = "hero_cover_reveal"
     )
+    val currentCoverRevealAlpha by rememberUpdatedState(coverReveal.alpha)
+    LaunchedEffect(isImageLoaded, isImageError, effectiveCoverKey) {
+        if (isImageLoaded && !isImageError && effectiveCoverData != null && effectiveCoverKey.isNotEmpty()) {
+            if (lastSuccessCoverKey != effectiveCoverKey || !hasCompletedInitialLoad) {
+                snapshotFlow { currentCoverRevealAlpha }.first { it >= 0.995f }
+                lastSuccessCoverData = effectiveCoverData
+                lastSuccessCoverKey = effectiveCoverKey
+                hasCompletedInitialLoad = true
+            }
+        }
+    }
 
     val displayTitle = remember(scene.isJavStash, scene.code, scene.title, scene.rawTitle) {
         if (scene.isJavStash) {
@@ -894,9 +907,6 @@ private fun HeroSlidePage(
                         if (state.result.dataSource == DataSource.MEMORY_CACHE) {
                             wasMemoryCacheHit = true
                         }
-                        lastSuccessCoverData = effectiveCoverData
-                        lastSuccessCoverKey = effectiveCoverKey
-                        hasCompletedInitialLoad = true
                         isImageLoaded = true
                         isImageError = false
                         if (effectiveCoverData is String && isSexMexCard && localCoverFile == null &&

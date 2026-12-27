@@ -330,6 +330,7 @@ fun LinkCard(
         val trimmed = url.trim()
         val ext = MediaUrlValidator.mediaExtensionOf(trimmed)
         val isStreamableVideo = ext in listOf("mp4", "m3u8", "mkv", "webm", "mpd", "ts", "mov", "avi") ||
+                com.example.network.PartStreamPlaylist.isMultiPartToken(trimmed) ||
                 com.example.network.Scraping.isSupportedUrl(trimmed) ||
                 trimmed.contains("/dash/", ignoreCase = true) ||
                 trimmed.contains(".m3u8", ignoreCase = true) ||
@@ -360,10 +361,18 @@ fun LinkCard(
         }
     }
 
+    val cleanPartUrls = remember(link.partUrls) {
+        link.partUrls.map { it.trim() }.filter { it.isNotEmpty() }
+    }
+    val hasPartUrls = cleanPartUrls.isNotEmpty()
+    val preferPartPlayback = hasPartUrls && (
+        link.streamMode.equals("PART", ignoreCase = true) ||
+            (link.urlHD.isNullOrBlank() && link.url4K.isNullOrBlank() && link.urlVR.isNullOrBlank())
+        )
     val hasUrlHD = !link.urlHD.isNullOrBlank()
     val hasUrl4K = !link.url4K.isNullOrBlank()
     val hasUrlVR = !link.urlVR.isNullOrBlank()
-    val hasAnyUrl = hasUrlHD || hasUrl4K || hasUrlVR
+    val hasAnyUrl = hasUrlHD || hasUrl4K || hasUrlVR || hasPartUrls
 
     val hasMagnetHD = !link.magnet.isNullOrBlank() || !link.torrentUrlHD.isNullOrBlank()
     val hasMagnet4K = !link.magnet4K.isNullOrBlank() || !link.torrentUrl4K.isNullOrBlank()
@@ -664,8 +673,15 @@ fun LinkCard(
                                                     subMenuState = CardActionMenuState.QUALITY_MENU
                                                 },
                                                 onUrlClick = {
-                                                    selectedSource = Source.URL
-                                                    subMenuState = CardActionMenuState.QUALITY_MENU
+                                                    if (preferPartPlayback) {
+                                                        onDismissActive()
+                                                        handleUrlSelection(
+                                                            com.example.network.PartStreamPlaylist.encodeToken(cleanPartUrls)
+                                                        )
+                                                    } else {
+                                                        selectedSource = Source.URL
+                                                        subMenuState = CardActionMenuState.QUALITY_MENU
+                                                    }
                                                 },
                                                 onSave = onToggleBookmark,
                                                 isSaved = isBookmarked,

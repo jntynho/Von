@@ -945,13 +945,10 @@ internal fun InstagramGridTile(
     var tileFailed by remember(post.coverUrl) { mutableStateOf(false) }
     var wasMemoryCacheHit by remember(post.coverUrl) { mutableStateOf(false) }
 
-    val imageAlpha by animateFloatAsState(
-        targetValue = if (isLoaded && !tileFailed) 1f else 0f,
-        animationSpec = if (wasMemoryCacheHit) {
-            androidx.compose.animation.core.snap()
-        } else {
-            AppMotion.DefaultFloatSpec
-        },
+    val imageAlpha = com.example.ui.components.rememberSceneCoverRevealAlpha(
+        isImageLoaded = isLoaded,
+        isImageError = tileFailed,
+        wasMemoryCacheHit = wasMemoryCacheHit,
         label = "ig_grid_tile_alpha"
     )
     val showShimmer by remember(post.coverUrl) {

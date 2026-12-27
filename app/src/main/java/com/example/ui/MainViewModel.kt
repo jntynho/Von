@@ -2928,11 +2928,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        val decodedParts = com.example.network.PartStreamPlaylist.decodeToken(trimmed)
+        val isMultiPartRequest = decodedParts.isNotEmpty()
+        val effectiveRawTarget = if (decodedParts.size == 1) decodedParts.first() else trimmed
+
         resolveVideoJob = viewModelScope.launch(Dispatchers.IO) {
-            _resolvingVideoStatus.value = if (com.example.network.torrent.MagnetParser.parseHash(trimmed) != null) {
-                "Resolving torrent magnet via Debrid..."
-            } else {
-                "Resolving media stream..."
+            _resolvingVideoStatus.value = when {
+                isMultiPartRequest && decodedParts.size >= 2 -> "Resolving ${decodedParts.size} parts..."
+                com.example.network.torrent.MagnetParser.parseHash(effectiveRawTarget) != null ->
+                    "Resolving torrent magnet via Debrid..."
+                else -> "Resolving media stream..."
             }
 
             try {
@@ -2946,9 +2951,172 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val episodeHint = scene?.title?.takeIf { it.isNotBlank() }
                     ?: title.takeIf { it.isNotBlank() && it != "Media Stream" }
 
+                if (isMultiPartRequest && decodedParts.size >= 2) {
+                    val multiResult = withTimeout(120_000L) {
+                        com.example.network.PartStreamPlaylist.resolveMultiPartQualities(
+                            partUrls = decodedParts,
+                            torboxApiKey = settingsEntity.torboxApiKey,
+                            realDebridApiKey = settingsEntity.realDebridApiKey,
+                            debridOrder = orderEnum,
+                            episodeHint = episodeHint,
+                            onProgressUpdate = { liveStatus ->
+                                _resolvingVideoStatus.value = liveStatus
+                            }
+                        )
+                    }
+
+                    val finalQualities = listOf(multiResult.primaryQuality)
+                    val primaryQuality = multiResult.primaryQuality
+                    val firstPart = primaryQuality.parts.firstOrNull()
+                    val firstRawInput = decodedParts.firstOrNull().orEmpty()
+                    val isTrustedFastStream = firstPart != null && (
+                        com.example.network.torrent.MagnetParser.parseHash(firstRawInput) != null ||
+                            VideoResolvers.isHosterUrl(firstRawInput) ||
+                            GofileScraper.isGofileUrl(firstRawInput) ||
+                            CyberFileScraper.isCyberfileUrl(firstRawInput) ||
+                            VideoResolvers.isPornhubUrl(firstRawInput) ||
+                            com.example.network.Scraping.isSupportedUrl(firstRawInput) ||
+                            firstPart.url.contains("real-debrid.com", ignoreCase = true) ||
+                            firstPart.url.contains("rdeb.io", ignoreCase = true) ||
+                            firstPart.url.contains("rdb.so", ignoreCase = true) ||
+                            firstPart.url.contains("torbox.app", ignoreCase = true) ||
+                            firstPart.url.contains("tb-cdn.st", ignoreCase = true) ||
+                            firstPart.format.equals("HLS", ignoreCase = true) ||
+                            firstPart.format.equals("DASH", ignoreCase = true)
+                        )
+
+                    val displayTitle = title.takeIf { it.isNotBlank() && it != "Media Stream" }
+                        ?: scene?.title?.takeIf { it.isNotBlank() }
+                        ?: multiResult.title
+                    val shouldPlayInline = cardId != null
+
+                    val subtitleCatTracks = if (settingsEntity.enableSubtitleCat) {
+                        val detectedJavCode = com.example.network.SubtitleCatScraper.extractFirstJavCode(
+                            javCodeHint,
+                            scene?.title,
+                            title,
+                            multiResult.title,
+                            firstRawInput,
+                            firstPart?.url
+                        )
+                        if (!detectedJavCode.isNullOrBlank()) {
+                            _resolvingVideoStatus.value = "Fetching JAV subtitles ($detectedJavCode)..."
+                            runCatching {
+                                withTimeout(12_000L) {
+                                    com.example.network.SubtitleCatScraper.resolveSubtitlesForJav(
+                                        context = getApplication(),
+                                        preferredLanguage = settingsEntity.preferredCaptionLang,
+                                        enableAiFallback = false,
+                                        detectedJavCode,
+                                        scene?.title,
+                                        title,
+                                        multiResult.title,
+                                        firstRawInput
+                                    )
+                                }
+                            }.getOrDefault(emptyList())
+                        } else {
+                            emptyList()
+                        }
+                    } else {
+                        emptyList()
+                    }
+
+                    val combinedSubtitles = (subtitleCatTracks + multiResult.subtitles + subtitles).distinctBy { it.url }
+                    val combinedDurationSec = (multiResult.totalDurationMs / 1000L).toInt().takeIf { it > 0 }
+                    val historySceneToRecord = if (combinedDurationSec != null && deferredHistoryScene?.durationSeconds == null) {
+                        deferredHistoryScene?.copy(durationSeconds = combinedDurationSec)
+                    } else {
+                        deferredHistoryScene
+                    }
+                    if (combinedDurationSec != null && resolvedHistorySceneKey != null) {
+                        updateSavedCatalogScenesLocked { current ->
+                            var changed = false
+                            val next = current.map { item ->
+                                if (item.id.trim().lowercase(Locale.US) == resolvedHistorySceneKey &&
+                                    (item.durationSeconds == null || item.durationSeconds == 0)
+                                ) {
+                                    changed = true
+                                    item.copy(durationSeconds = combinedDurationSec)
+                                } else {
+                                    item
+                                }
+                            }
+                            if (changed) next else current
+                        }
+                    }
+
+                    withContext(Dispatchers.Main) {
+                        val player = sharedPlayerManager.getPlayer()
+                        com.example.ui.components.PlayerSessionTracker.clearSession(player)
+                        player.playWhenReady = true
+                    }
+
+                    fun launchMultiPartPlayer() {
+                        if (historySceneToRecord != null) {
+                            sharedPlayerManager.armOnActualPlaybackStarted(requireFreshPrepare = true) {
+                                recordWatchedScene(historySceneToRecord)
+                            }
+                        } else {
+                            sharedPlayerManager.clearPendingPlaybackStarted()
+                        }
+                        if (shouldPlayInline) {
+                            _activeInlineVideo.value = ActiveInlineVideoPlayback(
+                                cardId = cardId!!,
+                                title = displayTitle,
+                                qualities = finalQualities,
+                                subtitles = combinedSubtitles,
+                                headers = multiResult.headers,
+                                initialPositionMs = initialPositionMs,
+                                historySceneKey = resolvedHistorySceneKey
+                            )
+                        } else {
+                            _activeVideo.value = ActiveVideoPlayback(
+                                title = displayTitle,
+                                qualities = finalQualities,
+                                subtitles = combinedSubtitles,
+                                headers = multiResult.headers,
+                                initialPositionMs = initialPositionMs,
+                                startInLandscape = startInLandscape,
+                                startInVrMode = false,
+                                historySceneKey = resolvedHistorySceneKey
+                            )
+                        }
+                    }
+
+                    if (isTrustedFastStream || firstPart == null) {
+                        launchMultiPartPlayer()
+                    } else {
+                        _resolvingVideoStatus.value = "Verifying media stream..."
+                        val validation = MediaUrlValidator.validate(
+                            firstPart.url,
+                            multiResult.headers + firstPart.headers
+                        )
+                        when (validation) {
+                            is ValidatedMediaResult.Valid -> launchMultiPartPlayer()
+                            is ValidatedMediaResult.Invalid -> {
+                                val reason = validation.reason
+                                val isDefinitiveFailure = reason.contains("HTML", ignoreCase = true) ||
+                                    reason.contains("HTTP 404", ignoreCase = true) ||
+                                    reason.contains("HTTP 410", ignoreCase = true) ||
+                                    reason.contains("HTTP 401", ignoreCase = true)
+                                if (!isDefinitiveFailure &&
+                                    (firstPart.url.startsWith("http://", ignoreCase = true) ||
+                                        firstPart.url.startsWith("https://", ignoreCase = true))
+                                ) {
+                                    launchMultiPartPlayer()
+                                } else {
+                                    _videoResolutionError.value = reason
+                                }
+                            }
+                        }
+                    }
+                    return@launch
+                }
+
                 val resolved = withTimeout(95_000L) {
                     VideoResolvers.resolve(
-                        rawUrl = trimmed,
+                        rawUrl = effectiveRawTarget,
                         torboxApiKey = settingsEntity.torboxApiKey,
                         realDebridApiKey = settingsEntity.realDebridApiKey,
                         debridOrder = orderEnum,
@@ -2966,9 +3134,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ?: scene?.torrentUrlVR?.trim()?.takeIf { it.isNotBlank() }
 
                 val isVrSelection = scene != null && (
-                    trimmed == scene.urlVR?.trim() ||
-                    trimmed == scene.magnetVR?.trim() ||
-                    trimmed == scene.torrentUrlVR?.trim()
+                    effectiveRawTarget == scene.urlVR?.trim() ||
+                    effectiveRawTarget == scene.magnetVR?.trim() ||
+                    effectiveRawTarget == scene.torrentUrlVR?.trim()
                 )
 
                 if (isVrSelection) {
@@ -2980,7 +3148,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                if (scene != null) {
+                if (scene != null && !isMultiPartRequest) {
                     val fourKCandidate = scene.url4K?.trim()?.takeIf { it.isNotBlank() }
                         ?: scene.magnet4K?.trim()?.takeIf { it.isNotBlank() }
                         ?: scene.torrentUrl4K?.trim()?.takeIf { it.isNotBlank() }
@@ -2989,14 +3157,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         ?: scene.magnet?.trim()?.takeIf { it.isNotBlank() }
                         ?: scene.torrentUrlHD?.trim()?.takeIf { it.isNotBlank() }
 
-                    if (trimmed == hdCandidate && combinedQualities.size == 1) {
+                    if (effectiveRawTarget == hdCandidate && combinedQualities.size == 1) {
                         combinedQualities[0] = combinedQualities[0].copy(quality = "1080p", isDefault = true)
-                    } else if (trimmed == fourKCandidate && combinedQualities.size == 1) {
+                    } else if (effectiveRawTarget == fourKCandidate && combinedQualities.size == 1) {
                         combinedQualities[0] = combinedQualities[0].copy(quality = "2160p", isDefault = true)
                     }
 
                     // 1. Check for 4K / 2160p candidate
-                    if (fourKCandidate != null && trimmed != fourKCandidate && combinedQualities.none { it.quality.contains("2160") || it.quality.contains("4k", ignoreCase = true) }) {
+                    if (fourKCandidate != null && effectiveRawTarget != fourKCandidate && combinedQualities.none { it.quality.contains("2160") || it.quality.contains("4k", ignoreCase = true) }) {
                         combinedQualities.add(
                             StreamQuality(
                                 quality = "2160p",
@@ -3008,7 +3176,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     // 2. Check for HD / 1080p candidate
-                    if (hdCandidate != null && trimmed != hdCandidate && combinedQualities.none { it.quality.contains("1080") || it.quality.equals("hd", ignoreCase = true) }) {
+                    if (hdCandidate != null && effectiveRawTarget != hdCandidate && combinedQualities.none { it.quality.contains("1080") || it.quality.equals("hd", ignoreCase = true) }) {
                         combinedQualities.add(
                             StreamQuality(
                                 quality = "1080p",
@@ -3036,8 +3204,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val finalQualities = normalizeAndSortQualities(combinedQualities)
 
                 if (finalQualities.isEmpty()) {
-                    if (VideoResolvers.isPornhubUrl(trimmed)) {
-                        VideoResolvers.invalidatePornhubCache(trimmed)
+                    if (VideoResolvers.isPornhubUrl(effectiveRawTarget)) {
+                        VideoResolvers.invalidatePornhubCache(effectiveRawTarget)
                     }
                     _videoResolutionError.value = "No playable media qualities found for this source."
                     _resolvingVideoStatus.value = null
@@ -3045,12 +3213,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val primaryQuality = finalQualities.firstOrNull { it.isDefault } ?: finalQualities.first()
-                val isTrustedFastStream = com.example.network.torrent.MagnetParser.parseHash(trimmed) != null ||
-                    VideoResolvers.isHosterUrl(trimmed) ||
-                    GofileScraper.isGofileUrl(trimmed) ||
-                    CyberFileScraper.isCyberfileUrl(trimmed) ||
-                    VideoResolvers.isPornhubUrl(trimmed) ||
-                    com.example.network.Scraping.isSupportedUrl(trimmed) ||
+                val isTrustedFastStream = com.example.network.torrent.MagnetParser.parseHash(effectiveRawTarget) != null ||
+                    VideoResolvers.isHosterUrl(effectiveRawTarget) ||
+                    GofileScraper.isGofileUrl(effectiveRawTarget) ||
+                    CyberFileScraper.isCyberfileUrl(effectiveRawTarget) ||
+                    VideoResolvers.isPornhubUrl(effectiveRawTarget) ||
+                    com.example.network.Scraping.isSupportedUrl(effectiveRawTarget) ||
                     primaryQuality.url.contains("real-debrid.com", ignoreCase = true) ||
                     primaryQuality.url.contains("rdeb.io", ignoreCase = true) ||
                     primaryQuality.url.contains("rdb.so", ignoreCase = true) ||
@@ -3069,7 +3237,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         scene?.title,
                         title,
                         resolved.title,
-                        trimmed,
+                        effectiveRawTarget,
                         primaryQuality.url
                     )
                     if (!detectedJavCode.isNullOrBlank()) {
@@ -3084,7 +3252,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                     scene?.title,
                                     title,
                                     resolved.title,
-                                    trimmed
+                                    effectiveRawTarget
                                 )
                             }
                         }.getOrDefault(emptyList())
@@ -4799,7 +4967,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val dateStr = link.assignedDate?.let {
             java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(it))
         }
-        val directUrls = link.urlHD?.trim()?.takeIf { it.startsWith("http", ignoreCase = true) }?.let { url ->
+        val primaryDirectUrl = link.urlHD?.trim()?.takeIf { it.startsWith("http", ignoreCase = true) }
+            ?: link.partUrls.firstNotNullOfOrNull { p -> p.trim().takeIf { it.startsWith("http", ignoreCase = true) } }
+        val directUrls = primaryDirectUrl?.let { url ->
             listOf(com.example.network.StashSceneLink(url = url, type = if (isPornhubLegacy) "PornHub" else "Video"))
         } ?: emptyList()
 
@@ -18185,6 +18355,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: StashDbApiService.extractJavCode(scene.code, scene.title)
             ?: com.example.network.SubtitleCatScraper.extractFirstJavCode(scene.code, scene.title)
 
+        val cleanSavedPartUrls = existingLink?.partUrls
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+        val preferPartMode = existingLink?.streamMode.equals("PART", ignoreCase = true) && cleanSavedPartUrls.isNotEmpty()
+
+        if (preferPartMode || (directOrEmbeddedTarget.isNullOrBlank() && cleanSavedPartUrls.isNotEmpty())) {
+            playVideo(
+                rawUrl = com.example.network.PartStreamPlaylist.encodeToken(cleanSavedPartUrls),
+                title = scene.title,
+                cardId = cardId,
+                startInLandscape = cardId == null,
+                scene = existingLink,
+                javCodeHint = sceneJavCode,
+                pendingHistoryScene = scene
+            )
+            return
+        }
+
         if (!directOrEmbeddedTarget.isNullOrBlank()) {
             val linkWithStreams = (existingLink ?: LinkEntity(
                 id = scene.id,
@@ -20534,6 +20723,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 addOptionIfNew("VR", "VR Edition", "Saved VR Magnet", embeddedStreams.magnetVR.ifBlank { existingLink?.magnetVR.orEmpty() })
                 addOptionIfNew("VR", "VR Edition", "Saved VR Torrent", existingLink?.torrentUrlVR)
 
+                existingLink?.partUrls
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.forEachIndexed { idx, partUrl ->
+                        addOptionIfNew("Part ${idx + 1}", "Part ${idx + 1}", "Saved Part", partUrl)
+                    }
+
                 // Also surface any supported hoster URLs stored in scene.sceneUrls (e.g., Pixeldrain/Bunkr/Gofile/Filester/CyberFile)
                 scene.sceneUrls.forEach { urlEntry ->
                     if (com.example.network.HosterSourceInspector.isSupportedStreamHoster(urlEntry.url)) {
@@ -21405,32 +21601,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playExternalStreamUrl(rawUrl: String, customTitle: String? = null): String? {
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) return "Please enter a stream URL"
-        val parsedUri = runCatching { android.net.Uri.parse(trimmed) }.getOrNull()
-        val scheme = parsedUri?.scheme?.lowercase().orEmpty()
-        val host = parsedUri?.host?.trim().orEmpty()
-        if ((scheme != "http" && scheme != "https") || host.isEmpty()) {
-            return "Enter a valid stream link"
-        }
+        val parsed = com.example.network.ExternalStreamResolver.parseExternalInput(trimmed)
+            ?: return "Enter a valid video or stream link"
 
-        val lowerPath = trimmed.substringBefore('?').substringBefore('#').lowercase()
-        val formatLabel = when {
-            lowerPath.endsWith(".m3u8") || trimmed.contains(".m3u8", ignoreCase = true) -> "HLS"
-            lowerPath.endsWith(".mpd") || trimmed.contains(".mpd", ignoreCase = true) -> "DASH"
-            lowerPath.endsWith(".mkv") -> "MKV"
-            lowerPath.endsWith(".webm") -> "WEBM"
-            lowerPath.endsWith(".mov") -> "MOV"
-            lowerPath.endsWith(".ts") || lowerPath.endsWith(".m2ts") -> "TS"
-            else -> "MP4"
+        val derivedTitle = customTitle?.trim()?.takeIf { it.isNotEmpty() } ?: parsed.derivedTitle
+        val qualityLabel = when {
+            parsed.isDynamicResolverCandidate -> "Auto"
+            parsed.suggestedFormat == "AUTO" -> "Auto"
+            else -> "Stream • ${parsed.suggestedFormat}"
         }
-
-        val derivedTitle = customTitle?.trim()?.takeIf { it.isNotEmpty() }
-            ?: parsedUri?.lastPathSegment
-                ?.substringBeforeLast('.')
-                ?.replace('_', ' ')
-                ?.replace('-', ' ')
-                ?.trim()
-                ?.takeIf { it.length >= 2 }
-            ?: "External Stream"
 
         resolveVideoJob?.cancel()
         resolveVideoJob = null
@@ -21445,14 +21624,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             title = derivedTitle,
             qualities = listOf(
                 StreamQuality(
-                    quality = "Stream • $formatLabel",
-                    url = trimmed,
-                    format = formatLabel,
-                    isDefault = true
+                    quality = qualityLabel,
+                    url = parsed.url,
+                    format = parsed.suggestedFormat,
+                    isDefault = true,
+                    headers = parsed.headers,
+                    sourcePageUrl = parsed.url
                 )
             ),
             subtitles = emptyList(),
-            headers = emptyMap(),
+            headers = parsed.headers,
             initialPositionMs = 0L,
             startInLandscape = true,
             startInVrMode = false

@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.source.ConcatenatingMediaSource2
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -181,6 +182,9 @@ object PlayerFactory {
             if (!k.equals("User-Agent", ignoreCase = true)) customHeaders[k] = v
         }
 
+        val isRtspStream = url.startsWith("rtsp://", ignoreCase = true) ||
+            url.startsWith("rtsps://", ignoreCase = true)
+
         val isLocalUri = url.startsWith("content://", ignoreCase = true) ||
             url.startsWith("file://", ignoreCase = true) ||
             url.startsWith("android.resource://", ignoreCase = true)
@@ -190,7 +194,7 @@ object PlayerFactory {
         // Bridge session cookies from NetworkClient.inMemoryCookieJar into ExoPlayer requests
         // (skip for Pornhub CDN hosts where cross-domain pornhub.com cookies cause HTTP 403/400)
         val hasExplicitCookie = customHeaders.keys.any { it.equals("Cookie", ignoreCase = true) }
-        if (!isLocalUri && !isPornhubCdn && !hasExplicitCookie) {
+        if (!isLocalUri && !isRtspStream && !isPornhubCdn && !hasExplicitCookie) {
             val jarCookies = com.example.network.NetworkClient.getCookieHeader(url)
             if (!jarCookies.isNullOrBlank()) {
                 customHeaders["Cookie"] = jarCookies
@@ -205,7 +209,13 @@ object PlayerFactory {
 
         // For local files, large cloud debrid, live HLS, and direct file-hoster/CDN streams with custom headers, stream directly via upstream factory
         // to preserve session cookies/headers across Range requests and prevent thrashing the 64MB LRU disk cache.
+        val resolvedFormatHint = formatHint?.uppercase()?.trim()
         val isDebridOrDirectCdn = isLocalUri ||
+            isRtspStream ||
+            resolvedFormatHint == "RTSP" ||
+            resolvedFormatHint == "SS" ||
+            resolvedFormatHint == "TS" ||
+            resolvedFormatHint == "AUTO" ||
             url.contains("mmcdn.com", ignoreCase = true) ||
             url.contains("llhls.m3u8", ignoreCase = true) ||
             url.contains("real-debrid.com", ignoreCase = true) ||
@@ -269,19 +279,29 @@ object PlayerFactory {
         val ext = if (isLocalUri && !url.endsWith(".m3u8", ignoreCase = true)) "" else MediaUrlValidator.mediaExtensionOf(url)
         val resolvedFormat = formatHint?.uppercase()?.trim()
 
-        // Always set APPLICATION_M3U8 for .m3u8 / HLS (including local session-bound .m3u8 manifests and format=m3u8-* ISM manifests)
-        if (ext == "m3u8" || url.contains(".m3u8", ignoreCase = true) || url.contains("format=m3u8", ignoreCase = true) || resolvedFormat == "HLS") {
+        // Always set APPLICATION_M3U8 for .m3u8 / HLS, APPLICATION_MPD for DASH, APPLICATION_SS for SmoothStreaming, APPLICATION_RTSP for RTSP
+        if (isRtspStream || resolvedFormat == "RTSP") {
+            mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_RTSP)
+        } else if (ext == "m3u8" || url.contains(".m3u8", ignoreCase = true) || url.contains("format=m3u8", ignoreCase = true) || resolvedFormat == "HLS") {
             mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
         } else if (!isLocalUri) {
             when {
                 ext == "mpd" || url.contains(".mpd", ignoreCase = true) || resolvedFormat == "DASH" ->
                     mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
+                url.contains(".ism/manifest", ignoreCase = true) || url.contains(".isml/manifest", ignoreCase = true) || resolvedFormat == "SS" ->
+                    mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_SS)
                 ext == "mkv" || url.contains(".mkv", ignoreCase = true) || resolvedFormat == "MKV" ->
                     mediaItemBuilder.setMimeType(MimeTypes.VIDEO_MATROSKA)
                 ext == "webm" || url.contains(".webm", ignoreCase = true) || resolvedFormat == "WEBM" ->
                     mediaItemBuilder.setMimeType(MimeTypes.VIDEO_WEBM)
                 ext == "ts" || ext == "m2ts" || resolvedFormat == "TS" ->
                     mediaItemBuilder.setMimeType(MimeTypes.VIDEO_MP2T)
+                ext == "flv" || resolvedFormat == "FLV" ->
+                    mediaItemBuilder.setMimeType(MimeTypes.VIDEO_FLV)
+                ext == "avi" || resolvedFormat == "AVI" ->
+                    mediaItemBuilder.setMimeType(MimeTypes.VIDEO_AVI)
+                ext == "ogg" || ext == "ogv" || resolvedFormat == "OGG" ->
+                    mediaItemBuilder.setMimeType(MimeTypes.VIDEO_OGG)
                 ext == "mp4" || ext == "m4v" ->
                     mediaItemBuilder.setMimeType(MimeTypes.VIDEO_MP4)
             }
@@ -314,6 +334,48 @@ object PlayerFactory {
         }
 
         return mediaSourceFactory.createMediaSource(mediaItemBuilder.build())
+    }
+
+    fun buildConcatenatedMediaSource(
+        context: Context,
+        parts: List<com.example.network.StreamPart>,
+        sessionUri: String,
+        baseHeaders: Map<String, String> = emptyMap(),
+        subtitles: List<com.example.network.SubtitleTrack> = emptyList(),
+        defaultSubtitleIndex: Int = 0
+    ): MediaSource {
+        require(parts.isNotEmpty()) { "Multi-part playlist cannot be empty" }
+        if (parts.size == 1) {
+            val single = parts.first()
+            return buildMediaSource(
+                context = context,
+                rawUrl = single.url,
+                headers = baseHeaders + single.headers,
+                formatHint = single.format,
+                subtitles = subtitles,
+                defaultSubtitleIndex = defaultSubtitleIndex
+            )
+        }
+
+        val builder = ConcatenatingMediaSource2.Builder()
+            .setMediaItem(MediaItem.Builder().setUri(Uri.parse(sessionUri)).build())
+
+        parts.forEachIndexed { index, part ->
+            val partSource = buildMediaSource(
+                context = context,
+                rawUrl = part.url,
+                headers = baseHeaders + part.headers,
+                formatHint = part.format,
+                subtitles = if (index == 0) subtitles else emptyList(),
+                defaultSubtitleIndex = defaultSubtitleIndex
+            )
+            // ConcatenatingMediaSource2 requires a positive initial placeholder duration
+            // for progressive sources (MP4/MKV/WEBM); real durations update once prepared.
+            val placeholderDurationMs = part.durationMs.takeIf { it > 0L } ?: 60_000L
+            builder.add(partSource, placeholderDurationMs)
+        }
+
+        return builder.build()
     }
 
     fun openInExternalPlayer(context: Context, url: String, title: String? = null, headers: Map<String, String> = emptyMap()) {

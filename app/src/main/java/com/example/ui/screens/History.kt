@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.flow.first
 import com.example.R
 import com.example.data.local.entity.defaultStudioLogoConfigFor
 import com.example.data.local.entity.normalizeStudioConfigKey
@@ -1422,6 +1423,17 @@ private fun HistorySceneListRow(
                 wasMemoryCacheHit = wasMemoryCacheHit || hasLoadedOnce,
                 label = "history_cover_alpha"
             )
+            val currentCoverAlpha by rememberUpdatedState(coverImageAlpha)
+            LaunchedEffect(isCoverLoaded, isCoverError, stableCacheKey) {
+                if (isCoverLoaded && !isCoverError && effectiveCoverData != null && stableCacheKey.isNotEmpty()) {
+                    if (lastSuccessKey != stableCacheKey || !hasLoadedOnce) {
+                        snapshotFlow { currentCoverAlpha }.first { it >= 0.995f }
+                        lastSuccessData = effectiveCoverData
+                        lastSuccessKey = stableCacheKey
+                        hasLoadedOnce = true
+                    }
+                }
+            }
             val hasPreviousHistoryCover = lastSuccessData != null && lastSuccessKey.isNotEmpty()
             val showPreviousHistoryUnderlay = hasPreviousHistoryCover &&
                 (lastSuccessKey != stableCacheKey || !isCoverLoaded || isCoverError)
@@ -1478,9 +1490,6 @@ private fun HistorySceneListRow(
                             if (state.result.dataSource == coil.decode.DataSource.MEMORY_CACHE) {
                                 wasMemoryCacheHit = true
                             }
-                            lastSuccessData = effectiveCoverData
-                            lastSuccessKey = stableCacheKey
-                            hasLoadedOnce = true
                             isCoverLoaded = true
                             isCoverError = false
                             if (effectiveCoverData is String && isSexMex && localCoverFile == null) {

@@ -29,6 +29,8 @@ data class LinkEntity(
     val torrentUrl4K: String? = null,
     val torrentUrlVR: String? = null,
     val torrentSiteName: String? = null,
+    val streamMode: String = "STREAM",
+    val partUrls: List<String> = emptyList(),
     val coverImage: String = "",
     val coverOffset: Float = 50f,
     val aspectRatio: String = "16:9",

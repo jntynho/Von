@@ -71,13 +71,14 @@ enum class SubtitleFontFamily(val label: String) {
     MONOSPACE("Mono")
 }
 
-private fun qualityTierRank(label: String): Int = when (label) {
-    "VR 360" -> 2880
-    "2160p" -> 2160
-    "1440p" -> 1440
-    "1080p 48fps" -> 1085
-    "1080p" -> 1080
-    "720p" -> 720
+private fun qualityTierRank(label: String): Int = when {
+    label == "VR 360" -> 2880
+    label == "2160p" -> 2160
+    label == "1440p" -> 1440
+    label == "1080p 48fps" -> 1085
+    label == "1080p" -> 1080
+    label.contains("part", ignoreCase = true) -> 1000
+    label == "720p" -> 720
     else -> 0
 }
 
@@ -85,6 +86,7 @@ fun resolveAllowedQualityLabel(raw: String, url: String = ""): String? {
     val lower = raw.lowercase().trim()
     val urlLower = url.lowercase()
     return when {
+        lower.contains("part") -> raw.trim()
         lower.contains("vr") -> "VR 360"
         lower.contains("2160") || lower.contains("4k") || lower.contains("uhd") -> "2160p"
         lower.contains("1440") || lower.contains("2k") || lower.contains("qhd") -> "1440p"

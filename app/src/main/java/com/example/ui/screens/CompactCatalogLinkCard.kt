@@ -44,6 +44,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -306,6 +308,17 @@ fun CompactCatalogLinkCard(
         wasMemoryCacheHit = wasMemoryCacheHit || hasCompletedInitialCoverLoad,
         label = "compact_link_card_reveal"
     )
+    val currentCoverRevealAlpha by rememberUpdatedState(coverReveal.alpha)
+    LaunchedEffect(isImageLoaded, isImageError, effectiveCoverKey) {
+        if (isImageLoaded && !isImageError && effectiveCoverData != null && effectiveCoverKey.isNotEmpty()) {
+            if (lastSuccessCoverKey != effectiveCoverKey || !hasCompletedInitialCoverLoad) {
+                snapshotFlow { currentCoverRevealAlpha }.first { it >= 0.995f }
+                lastSuccessCoverData = effectiveCoverData
+                lastSuccessCoverKey = effectiveCoverKey
+                hasCompletedInitialCoverLoad = true
+            }
+        }
+    }
 
     val cardAspectRatio = if (scene.isJavStash) {
         StashDbApiService.JAVSTASH_COVER_ASPECT_RATIO
@@ -580,9 +593,6 @@ fun CompactCatalogLinkCard(
                                 if (state.result.dataSource == DataSource.MEMORY_CACHE) {
                                     wasMemoryCacheHit = true
                                 }
-                                lastSuccessCoverData = effectiveCoverData
-                                lastSuccessCoverKey = effectiveCoverKey
-                                hasCompletedInitialCoverLoad = true
                                 isImageLoaded = true
                                 isImageError = false
                                 if (effectiveCoverData is String && (isSexMexCard || isPornhubCard)) {

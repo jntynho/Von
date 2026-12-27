@@ -389,11 +389,11 @@
     <string name="saved_direct_play_menu_title">Play Video</string>
     <string name="saved_direct_play_menu_subtitle">Play a video file from your device or stream a direct link</string>
     <string name="saved_direct_play_url_title">External Stream Link</string>
-    <string name="saved_direct_play_url_subtitle">Enter a direct video or stream link (MP4, MKV, MOV, HLS, DASH)</string>
+    <string name="saved_direct_play_url_subtitle">Paste any video link, live stream, RTSP, HLS/DASH, webpage video, or magnet</string>
     <string name="saved_direct_play_local_title">Play from Device Files</string>
     <string name="saved_direct_play_local_subtitle">Pick a local video file and play immediately</string>
     <string name="saved_direct_play_external_title">Play External Stream URL</string>
-    <string name="saved_direct_play_external_subtitle">Paste a video or HLS/DASH stream link</string>
+    <string name="saved_direct_play_external_subtitle">Play any external stream, video link, RTSP, or magnet</string>
     <string name="saved_direct_play_placeholder">Paste stream link</string>
     <string name="saved_direct_play_clear_cd">Clear URL</string>
     <string name="saved_direct_play_paste_cd">Paste URL</string>
@@ -577,4 +577,11 @@
     <string name="directory_sheet_save">Save</string>
     <string name="settings_accent_card_badges_title">Accent Card Badges</string>
     <string name="settings_scene_details_trailer_capture_title">Trailer Capture</string>
+    <string name="add_scene_stream_mode_stream">Stream</string>
+    <string name="add_scene_stream_mode_part">Part</string>
+    <string name="add_scene_part_1_placeholder">Part 1</string>
+    <string name="add_scene_part_2_placeholder">Part 2</string>
+    <string name="add_scene_part_3_placeholder">Part 3</string>
+    <string name="add_scene_part_4_placeholder">Part 4</string>
+    <string name="add_scene_part_helper">Paste supported links in order — durations combine into a single continuous playback timeline.</string>
 </resources>

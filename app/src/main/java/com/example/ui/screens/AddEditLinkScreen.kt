@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -64,19 +67,24 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.local.entity.LinkEntity
 import com.example.ui.MainViewModel
+import com.example.ui.components.AppMotion
 import com.example.ui.components.PasteTrailingIcon
 import com.example.ui.components.SceneInputField
+import com.example.ui.components.SlidingCapsuleTabBar
 import com.example.ui.components.TagMultiSelectDialog
 import com.example.ui.components.TagPickerItem
 import com.example.ui.components.Tophead
 import com.example.ui.components.VaultDialogShape
+import com.example.ui.components.rememberSettingsColors
 import com.example.ui.components.triggerVibrate
 import com.example.ui.components.vaultTopGlow
 import com.example.ui.theme.LocalAccentColor
@@ -143,6 +151,28 @@ fun AddEditLinkScreen(
     var torrentUrl4K by remember { mutableStateOf(existingLink?.torrentUrl4K ?: "") }
     var torrentUrlVR by remember { mutableStateOf(existingLink?.torrentUrlVR ?: "") }
     var torrentSiteName by remember { mutableStateOf(existingLink?.torrentSiteName ?: "") }
+    var streamMode by remember {
+        mutableStateOf(
+            if (existingLink?.streamMode.equals("PART", ignoreCase = true) ||
+                (existingLink != null &&
+                    existingLink.urlHD.isNullOrBlank() &&
+                    existingLink.url4K.isNullOrBlank() &&
+                    existingLink.urlVR.isNullOrBlank() &&
+                    existingLink.magnet.isNullOrBlank() &&
+                    existingLink.magnet4K.isNullOrBlank() &&
+                    existingLink.magnetVR.isNullOrBlank() &&
+                    existingLink.partUrls.any { it.isNotBlank() })
+            ) {
+                "PART"
+            } else {
+                "STREAM"
+            }
+        )
+    }
+    var part1Url by remember { mutableStateOf(existingLink?.partUrls?.getOrNull(0) ?: "") }
+    var part2Url by remember { mutableStateOf(existingLink?.partUrls?.getOrNull(1) ?: "") }
+    var part3Url by remember { mutableStateOf(existingLink?.partUrls?.getOrNull(2) ?: "") }
+    var part4Url by remember { mutableStateOf(existingLink?.partUrls?.getOrNull(3) ?: "") }
     var selectedActorIds by remember { mutableStateOf(existingLink?.actorIds ?: emptyList()) }
     var selectedStudioIds by remember { mutableStateOf(existingLink?.studioIds ?: emptyList()) }
     var assignedDate by remember {
@@ -168,6 +198,23 @@ fun AddEditLinkScreen(
             torrentUrl4K = existingLink.torrentUrl4K ?: ""
             torrentUrlVR = existingLink.torrentUrlVR ?: ""
             torrentSiteName = existingLink.torrentSiteName ?: ""
+            streamMode = if (existingLink.streamMode.equals("PART", ignoreCase = true) ||
+                (existingLink.urlHD.isNullOrBlank() &&
+                    existingLink.url4K.isNullOrBlank() &&
+                    existingLink.urlVR.isNullOrBlank() &&
+                    existingLink.magnet.isNullOrBlank() &&
+                    existingLink.magnet4K.isNullOrBlank() &&
+                    existingLink.magnetVR.isNullOrBlank() &&
+                    existingLink.partUrls.any { it.isNotBlank() })
+            ) {
+                "PART"
+            } else {
+                "STREAM"
+            }
+            part1Url = existingLink.partUrls.getOrNull(0) ?: ""
+            part2Url = existingLink.partUrls.getOrNull(1) ?: ""
+            part3Url = existingLink.partUrls.getOrNull(2) ?: ""
+            part4Url = existingLink.partUrls.getOrNull(3) ?: ""
             selectedActorIds = existingLink.actorIds
             selectedStudioIds = existingLink.studioIds
             assignedDate = existingLink.assignedDate ?: existingLink.createdAt
@@ -199,20 +246,39 @@ fun AddEditLinkScreen(
         }
     }
 
+    fun normalizePartUrlsForSave(p1: String, p2: String, p3: String, p4: String): List<String> {
+        val raw = listOf(p1.trim(), p2.trim(), p3.trim(), p4.trim())
+        if (raw.all { it.isEmpty() }) return emptyList()
+        val lastNonBlankIdx = raw.indexOfLast { it.isNotEmpty() }
+        return if (lastNonBlankIdx < 0) emptyList() else raw.subList(0, lastNonBlankIdx + 1)
+    }
+
     val hasUnsavedChanges by remember(
         title, coverImage, urlHD, url4K, urlVR,
         magnetHD, magnet4K, magnetVR, torrentUrlHD, torrentUrl4K, torrentUrlVR,
+        streamMode, part1Url, part2Url, part3Url, part4Url,
         selectedActorIds, selectedStudioIds, assignedDate, existingLink
     ) {
         derivedStateOf {
+            val currentNormalizedParts = normalizePartUrlsForSave(part1Url, part2Url, part3Url, part4Url)
             if (existingLink == null) {
                 title.isNotBlank() || coverImage.isNotBlank() ||
                 urlHD.isNotBlank() || url4K.isNotBlank() || urlVR.isNotBlank() ||
                 magnetHD.isNotBlank() || magnet4K.isNotBlank() || magnetVR.isNotBlank() ||
+                currentNormalizedParts.isNotEmpty() ||
                 selectedActorIds.isNotEmpty() || selectedStudioIds.isNotEmpty()
             } else {
+                val existingNormalizedParts = normalizePartUrlsForSave(
+                    existingLink.partUrls.getOrNull(0) ?: "",
+                    existingLink.partUrls.getOrNull(1) ?: "",
+                    existingLink.partUrls.getOrNull(2) ?: "",
+                    existingLink.partUrls.getOrNull(3) ?: ""
+                )
+                val existingMode = if (existingLink.streamMode.equals("PART", ignoreCase = true)) "PART" else "STREAM"
                 title.trim() != existingLink.title ||
                 coverImage.trim() != existingLink.coverImage ||
+                streamMode != existingMode ||
+                currentNormalizedParts != existingNormalizedParts ||
                 (urlHD.trim().ifEmpty { null } != existingLink.urlHD) ||
                 (url4K.trim().ifEmpty { null } != existingLink.url4K) ||
                 (urlVR.trim().ifEmpty { null } != existingLink.urlVR) ||
@@ -518,6 +584,8 @@ fun AddEditLinkScreen(
                                     torrentUrl4K = torrentUrl4K.trim().ifEmpty { null },
                                     torrentUrlVR = torrentUrlVR.trim().ifEmpty { null },
                                     torrentSiteName = torrentSiteName.trim().ifEmpty { null },
+                                    streamMode = streamMode,
+                                    partUrls = normalizePartUrlsForSave(part1Url, part2Url, part3Url, part4Url),
                                     actorIds = selectedActorIds,
                                     studioIds = selectedStudioIds,
                                     assignedDate = assignedDate
@@ -823,108 +891,214 @@ fun AddEditLinkScreen(
                 }
             }
 
-            // 4. Stream Section
-            Text(
-                text = "Stream",
-                color = palette.textPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
-            )
+            // 4. Stream / Part Mode Section
+            val settingsColors = rememberSettingsColors()
+            val streamLabel = stringResource(R.string.add_scene_stream_mode_stream)
+            val partLabel = stringResource(R.string.add_scene_stream_mode_part)
+            val selectedModeIndex = if (streamMode == "PART") 1 else 0
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                SceneInputField(
-                    value = magnetHD,
-                    onValueChange = { magnetHD = it },
-                    placeholder = "HD Magnet",
-                    trailingIcon = {
-                        PasteTrailingIcon(onPaste = { magnetHD = it })
-                    },
-                    modifier = Modifier.weight(1f),
-                    testTag = "hd_magnet_input"
+                Text(
+                    text = streamLabel,
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
                 )
-                SceneInputField(
-                    value = magnet4K,
-                    onValueChange = { magnet4K = it },
-                    placeholder = "4K Magnet",
-                    trailingIcon = {
-                        PasteTrailingIcon(onPaste = { magnet4K = it })
-                    },
-                    modifier = Modifier.weight(1f),
-                    testTag = "4k_magnet_input"
-                )
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SceneInputField(
-                    value = magnetVR,
-                    onValueChange = { magnetVR = it },
-                    placeholder = "VR Magnet",
-                    trailingIcon = {
-                        PasteTrailingIcon(onPaste = { magnetVR = it })
+                SlidingCapsuleTabBar(
+                    tabs = listOf(
+                        streamLabel to AppIconRole.URL_LINK,
+                        partLabel to AppIconRole.CAROUSEL
+                    ),
+                    selectedIndex = selectedModeIndex,
+                    onSelectTab = { index ->
+                        streamMode = if (index == 1) "PART" else "STREAM"
                     },
-                    modifier = Modifier.weight(1f),
-                    testTag = "vr_magnet_input"
+                    colors = settingsColors,
+                    testTagPrefix = "scene_stream_mode",
+                    contentPadding = PaddingValues(0.dp)
                 )
-                SceneInputField(
-                    value = urlVR,
-                    onValueChange = { newVal ->
-                        handleUrlFieldInput(urlVR, newVal, isExplicitPaste = false) { urlVR = it }
-                    },
-                    placeholder = "VR URL",
-                    trailingIcon = {
-                        PasteTrailingIcon(
-                            onPaste = { pastedVal ->
-                                handleUrlFieldInput(urlVR, pastedVal, isExplicitPaste = true) { urlVR = it }
-                            }
-                        )
-                    },
-                    modifier = Modifier.weight(1f),
-                    testTag = "vr_url_input"
-                )
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SceneInputField(
-                    value = urlHD,
-                    onValueChange = { newVal ->
-                        handleUrlFieldInput(urlHD, newVal, isExplicitPaste = false) { urlHD = it }
+                AnimatedContent(
+                    targetState = streamMode,
+                    transitionSpec = {
+                        (AppMotion.DefaultFadeIn).togetherWith(AppMotion.DefaultFadeOut)
+                            .using(SizeTransform(clip = false))
                     },
-                    placeholder = "HD URL",
-                    trailingIcon = {
-                        PasteTrailingIcon(
-                            onPaste = { pastedVal ->
-                                handleUrlFieldInput(urlHD, pastedVal, isExplicitPaste = true) { urlHD = it }
+                    label = "scene_stream_part_switcher"
+                ) { activeMode ->
+                    if (activeMode == "PART") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SceneInputField(
+                                value = part1Url,
+                                onValueChange = { newVal ->
+                                    if (title.isBlank() && coverImage.isBlank()) {
+                                        handleUrlFieldInput(part1Url, newVal, isExplicitPaste = false) { part1Url = it }
+                                    } else {
+                                        part1Url = newVal
+                                    }
+                                },
+                                placeholder = stringResource(R.string.add_scene_part_1_placeholder),
+                                trailingIcon = {
+                                    PasteTrailingIcon(
+                                        onPaste = { pastedVal ->
+                                            if (title.isBlank() && coverImage.isBlank()) {
+                                                handleUrlFieldInput(part1Url, pastedVal, isExplicitPaste = true) { part1Url = it }
+                                            } else {
+                                                part1Url = pastedVal
+                                            }
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "part_1_url_input"
+                            )
+                            SceneInputField(
+                                value = part2Url,
+                                onValueChange = { part2Url = it },
+                                placeholder = stringResource(R.string.add_scene_part_2_placeholder),
+                                trailingIcon = {
+                                    PasteTrailingIcon(onPaste = { part2Url = it })
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "part_2_url_input"
+                            )
+                            SceneInputField(
+                                value = part3Url,
+                                onValueChange = { part3Url = it },
+                                placeholder = stringResource(R.string.add_scene_part_3_placeholder),
+                                trailingIcon = {
+                                    PasteTrailingIcon(onPaste = { part3Url = it })
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "part_3_url_input"
+                            )
+                            SceneInputField(
+                                value = part4Url,
+                                onValueChange = { part4Url = it },
+                                placeholder = stringResource(R.string.add_scene_part_4_placeholder),
+                                trailingIcon = {
+                                    PasteTrailingIcon(onPaste = { part4Url = it })
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "part_4_url_input"
+                            )
+                            Text(
+                                text = stringResource(R.string.add_scene_part_helper),
+                                color = palette.textMuted,
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SceneInputField(
+                                    value = magnetHD,
+                                    onValueChange = { magnetHD = it },
+                                    placeholder = "HD Magnet",
+                                    trailingIcon = {
+                                        PasteTrailingIcon(onPaste = { magnetHD = it })
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "hd_magnet_input"
+                                )
+                                SceneInputField(
+                                    value = magnet4K,
+                                    onValueChange = { magnet4K = it },
+                                    placeholder = "4K Magnet",
+                                    trailingIcon = {
+                                        PasteTrailingIcon(onPaste = { magnet4K = it })
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "4k_magnet_input"
+                                )
                             }
-                        )
-                    },
-                    modifier = Modifier.weight(1f),
-                    testTag = "hd_url_input"
-                )
-                SceneInputField(
-                    value = url4K,
-                    onValueChange = { newVal ->
-                        handleUrlFieldInput(url4K, newVal, isExplicitPaste = false) { url4K = it }
-                    },
-                    placeholder = "4K URL",
-                    trailingIcon = {
-                        PasteTrailingIcon(
-                            onPaste = { pastedVal ->
-                                handleUrlFieldInput(url4K, pastedVal, isExplicitPaste = true) { url4K = it }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SceneInputField(
+                                    value = magnetVR,
+                                    onValueChange = { magnetVR = it },
+                                    placeholder = "VR Magnet",
+                                    trailingIcon = {
+                                        PasteTrailingIcon(onPaste = { magnetVR = it })
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "vr_magnet_input"
+                                )
+                                SceneInputField(
+                                    value = urlVR,
+                                    onValueChange = { newVal ->
+                                        handleUrlFieldInput(urlVR, newVal, isExplicitPaste = false) { urlVR = it }
+                                    },
+                                    placeholder = "VR URL",
+                                    trailingIcon = {
+                                        PasteTrailingIcon(
+                                            onPaste = { pastedVal ->
+                                                handleUrlFieldInput(urlVR, pastedVal, isExplicitPaste = true) { urlVR = it }
+                                            }
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "vr_url_input"
+                                )
                             }
-                        )
-                    },
-                    modifier = Modifier.weight(1f),
-                    testTag = "4k_url_input"
-                )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SceneInputField(
+                                    value = urlHD,
+                                    onValueChange = { newVal ->
+                                        handleUrlFieldInput(urlHD, newVal, isExplicitPaste = false) { urlHD = it }
+                                    },
+                                    placeholder = "HD URL",
+                                    trailingIcon = {
+                                        PasteTrailingIcon(
+                                            onPaste = { pastedVal ->
+                                                handleUrlFieldInput(urlHD, pastedVal, isExplicitPaste = true) { urlHD = it }
+                                            }
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "hd_url_input"
+                                )
+                                SceneInputField(
+                                    value = url4K,
+                                    onValueChange = { newVal ->
+                                        handleUrlFieldInput(url4K, newVal, isExplicitPaste = false) { url4K = it }
+                                    },
+                                    placeholder = "4K URL",
+                                    trailingIcon = {
+                                        PasteTrailingIcon(
+                                            onPaste = { pastedVal ->
+                                                handleUrlFieldInput(url4K, pastedVal, isExplicitPaste = true) { url4K = it }
+                                            }
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "4k_url_input"
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // 5. Native Tag Actors Section

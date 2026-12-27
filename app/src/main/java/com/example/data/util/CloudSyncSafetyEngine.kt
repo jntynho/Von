@@ -968,6 +968,8 @@ object CloudSyncSafetyEngine {
             torrentUrl4K = local.torrentUrl4K?.takeIf { it.isNotBlank() } ?: remote.torrentUrl4K,
             torrentUrlVR = local.torrentUrlVR?.takeIf { it.isNotBlank() } ?: remote.torrentUrlVR,
             torrentSiteName = local.torrentSiteName?.takeIf { it.isNotBlank() } ?: remote.torrentSiteName,
+            streamMode = if (local.streamMode.equals("PART", ignoreCase = true) || local.partUrls.any { it.isNotBlank() }) local.streamMode else remote.streamMode,
+            partUrls = if (local.partUrls.any { it.isNotBlank() }) local.partUrls else remote.partUrls,
             coverImage = local.coverImage.ifBlank { remote.coverImage },
             galleryUrls = (local.galleryUrls + remote.galleryUrls).distinct(),
             originalGalleryUrls = (local.originalGalleryUrls + remote.originalGalleryUrls).distinct(),

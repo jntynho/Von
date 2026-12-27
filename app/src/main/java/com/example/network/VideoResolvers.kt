@@ -18,6 +18,14 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
 
+data class StreamPart(
+    val url: String,
+    val format: String = "MP4",
+    val headers: Map<String, String> = emptyMap(),
+    val sourcePageUrl: String? = null,
+    val durationMs: Long = 0L
+)
+
 data class StreamQuality(
     val quality: String, // "4K", "1080p60", "1080p", "720p", "Auto", "Source"
     val url: String,
@@ -25,7 +33,8 @@ data class StreamQuality(
     val isDefault: Boolean = false,
     val headers: Map<String, String> = emptyMap(),
     val sourcePageUrl: String? = null,
-    val fallbackCandidates: List<StreamQuality> = emptyList()
+    val fallbackCandidates: List<StreamQuality> = emptyList(),
+    val parts: List<StreamPart> = emptyList()
 )
 
 data class SubtitleTrack(
@@ -39,7 +48,8 @@ data class ResolvedVideo(
     val qualities: List<StreamQuality>,
     val subtitles: List<SubtitleTrack> = emptyList(),
     val coverUrl: String? = null,
-    val headers: Map<String, String> = emptyMap()
+    val headers: Map<String, String> = emptyMap(),
+    val durationSeconds: Int? = null
 )
 
 data class PornhubSceneMetadata(
@@ -1319,13 +1329,16 @@ object VideoResolvers {
         val trimmed = url.trim()
         val bundle = extractPornhubBundle(trimmed, includeStreams = true, forceRefresh = forceRefresh)
         if (bundle?.resolvedVideo != null) {
-            return bundle.resolvedVideo
+            return bundle.resolvedVideo.copy(
+                durationSeconds = bundle.resolvedVideo.durationSeconds ?: bundle.metadata.durationSeconds
+            )
         }
         return ResolvedVideo(
             title = bundle?.metadata?.title ?: "Pornhub Video",
             qualities = emptyList(),
             coverUrl = bundle?.metadata?.coverUrl,
-            headers = bundle?.headers ?: buildPornhubCdnHeaders()
+            headers = bundle?.headers ?: buildPornhubCdnHeaders(),
+            durationSeconds = bundle?.metadata?.durationSeconds
         )
     }
 

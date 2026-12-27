@@ -395,6 +395,7 @@ fun BindPlayerStateListener(
 class PlayerSessionState {
     @Volatile var lastRawUrl: String? = null
     @Volatile var lastResolvedStreamUrl: String? = null
+    @Volatile var lastExternalStreamUrl: String? = null
     @Volatile var lastResolvedHeaders: Map<String, String> = emptyMap()
     @Volatile var lastSubtitleUrls: List<String> = emptyList()
     @Volatile var translatedArabicTrack: com.example.network.SubtitleTrack? = null
@@ -411,6 +412,7 @@ class PlayerSessionState {
     fun clearMediaSession() {
         lastRawUrl = null
         lastResolvedStreamUrl = null
+        lastExternalStreamUrl = null
         lastResolvedHeaders = emptyMap()
         lastSubtitleUrls = emptyList()
         translatedArabicTrack = null
@@ -558,7 +560,7 @@ fun PreparePlayerMediaSource(
             isFirstLoad = false
             onClearError()
             onBufferingChanged(player.playbackState == Player.STATE_BUFFERING)
-            val resolvedUrl = session.lastResolvedStreamUrl ?: currentUri ?: baseUrl
+            val resolvedUrl = session.lastExternalStreamUrl ?: session.lastResolvedStreamUrl ?: currentUri ?: baseUrl
             val resolvedHeaders = if (session.lastResolvedHeaders.isNotEmpty()) session.lastResolvedHeaders else activeHeaders
             onStreamResolved?.invoke(resolvedUrl, resolvedHeaders)
             val d = player.duration
@@ -577,20 +579,113 @@ fun PreparePlayerMediaSource(
         onBufferingChanged(true)
 
         try {
+            val defaultSubIdx = if (session.hasUserSelectedSubtitle && session.selectedSubtitleIndex in subtitles.indices) {
+                session.selectedSubtitleIndex
+            } else 0
+            val isMultiPartRequest = quality.parts.isNotEmpty() || com.example.network.PartStreamPlaylist.isMultiPartToken(url)
+
+            if (isMultiPartRequest) {
+                val hasExpiredPart = quality.parts.any { com.example.network.VideoResolvers.isPornhubStreamUrlExpired(it.url) }
+                val needsPartResolution = quality.parts.isEmpty() || isExplicitRetry || forceReResolveFromSource || hasExpiredPart
+                val activeParts = if (needsPartResolution) {
+                    val rawPartInputs = quality.parts
+                        .mapNotNull { it.sourcePageUrl?.trim()?.takeIf { src -> src.isNotEmpty() } }
+                        .takeIf { it.size == quality.parts.size && it.isNotEmpty() }
+                        ?: com.example.network.PartStreamPlaylist.decodeToken(url)
+                    if (rawPartInputs.isNotEmpty()) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val db = com.example.data.local.AppDatabase.getInstance(context)
+                            val settings = db.settingsDao().getSettingsOnce()
+                            val order = when (settings?.debridOrder) {
+                                "REAL_DEBRID_FIRST" -> com.example.network.debrid.DebridOrder.REAL_DEBRID_FIRST
+                                "TORBOX_FIRST" -> com.example.network.debrid.DebridOrder.TORBOX_FIRST
+                                else -> com.example.network.debrid.DebridOrder.AUTO
+                            }
+                            com.example.network.PartStreamPlaylist.resolveMultiPartQualities(
+                                partUrls = rawPartInputs,
+                                torboxApiKey = settings?.torboxApiKey.orEmpty(),
+                                realDebridApiKey = settings?.realDebridApiKey.orEmpty(),
+                                debridOrder = order,
+                                episodeHint = episodeHint,
+                                forceRefresh = forceReResolveFromSource || isExplicitRetry || hasExpiredPart
+                            ).primaryQuality.parts
+                        }
+                    } else {
+                        quality.parts
+                    }
+                } else {
+                    quality.parts
+                }
+
+                if (activeParts.isEmpty()) {
+                    throw IllegalStateException("No playable video parts available.")
+                }
+
+                val mediaSource = PlayerFactory.buildConcatenatedMediaSource(
+                    context = context,
+                    parts = activeParts,
+                    sessionUri = url,
+                    baseHeaders = activeHeaders,
+                    subtitles = subtitles,
+                    defaultSubtitleIndex = defaultSubIdx
+                )
+
+                val totalProbedDurationMs = activeParts.sumOf { it.durationMs.coerceAtLeast(0L) }
+                if (totalProbedDurationMs > 0L) {
+                    onDurationChanged(totalProbedDurationMs)
+                }
+
+                val currentPosMs = player.currentPosition.coerceAtLeast(0L)
+                val wasFirstLoad = isFirstLoad
+                val resumePosition = if (isFirstLoad) {
+                    isFirstLoad = false
+                    if (initialPositionMs > 0L) initialPositionMs else currentPosMs
+                } else {
+                    currentPosMs
+                }
+
+                val externalUrl = activeParts.first().url
+                val externalHeaders = activeHeaders + activeParts.first().headers
+                val wasPlaying = player.isPlaying || player.playWhenReady || isExplicitRetry
+                session.lastRawUrl = url
+                session.lastResolvedStreamUrl = url
+                session.lastExternalStreamUrl = externalUrl
+                session.lastResolvedHeaders = externalHeaders
+                session.lastSubtitleUrls = currentSubUrls
+                onStreamResolved?.invoke(externalUrl, externalHeaders)
+                player.setMediaSource(mediaSource, true)
+                player.prepare()
+                if (resumePosition > 0L) {
+                    player.seekTo(resumePosition)
+                }
+                onPositionChanged(resumePosition)
+                val shouldAutoPlay = wasFirstLoad || wasPlaying || isExplicitRetry || player.playWhenReady
+                if (shouldAutoPlay) {
+                    player.playWhenReady = true
+                    player.play()
+                }
+                return@LaunchedEffect
+            }
+
             var resolvedStreamHeaders: Map<String, String> = emptyMap()
             var resolvedFormatHint: String? = quality.format
             val sourcePageUrl = quality.sourcePageUrl?.trim()?.takeIf { it.isNotBlank() }
             val isDirectStream = url.contains(".m3u8", ignoreCase = true) ||
                 url.contains(".mpd", ignoreCase = true) ||
+                url.contains(".ism/manifest", ignoreCase = true) ||
                 url.contains("/hls/", ignoreCase = true) ||
-                (url.contains(".mp4", ignoreCase = true) && !url.contains("view_video.php", ignoreCase = true))
+                ((url.contains(".mp4", ignoreCase = true) || url.contains(".mkv", ignoreCase = true) || url.contains(".webm", ignoreCase = true)) &&
+                    !url.contains("view_video.php", ignoreCase = true))
 
             val isExpiredSignedStream = com.example.network.VideoResolvers.isPornhubStreamUrlExpired(url)
             val shouldRefreshFromSourcePage = sourcePageUrl != null &&
                 com.example.network.VideoResolvers.isPornhubUrl(sourcePageUrl) &&
                 (forceReResolveFromSource || isExplicitRetry || isExpiredSignedStream)
 
-            val needsDynamicResolution = shouldRefreshFromSourcePage || (!isDirectStream && (
+            val isAutoOrGenericExternal = quality.format.equals("AUTO", ignoreCase = true) ||
+                (forceReResolveFromSource && sourcePageUrl != null)
+
+            val needsDynamicResolution = shouldRefreshFromSourcePage || isAutoOrGenericExternal || (!isDirectStream && (
                 url.startsWith("magnet:", ignoreCase = true) ||
                 com.example.network.torrent.MagnetParser.parseHash(url) != null ||
                 com.example.network.VideoResolvers.isHosterUrl(url) ||
@@ -602,8 +697,8 @@ fun PreparePlayerMediaSource(
 
             val streamUrl = if (needsDynamicResolution) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val targetRawUrl = if (shouldRefreshFromSourcePage) sourcePageUrl!! else url
-                    val shouldForce = shouldRefreshFromSourcePage || isExplicitRetry
+                    val targetRawUrl = if ((shouldRefreshFromSourcePage || forceReResolveFromSource) && sourcePageUrl != null) sourcePageUrl else url
+                    val shouldForce = shouldRefreshFromSourcePage || forceReResolveFromSource || isExplicitRetry
                     if (shouldForce && com.example.network.VideoResolvers.isPornhubUrl(targetRawUrl)) {
                         com.example.network.VideoResolvers.invalidatePornhubCache(targetRawUrl)
                     }
@@ -614,32 +709,27 @@ fun PreparePlayerMediaSource(
                         "TORBOX_FIRST" -> com.example.network.debrid.DebridOrder.TORBOX_FIRST
                         else -> com.example.network.debrid.DebridOrder.AUTO
                     }
-                    val resolved = com.example.network.VideoResolvers.resolve(
+                    val extResolved = com.example.network.ExternalStreamResolver.resolveForPlayback(
                         rawUrl = targetRawUrl,
+                        headers = activeHeaders,
+                        preferredQualityLabel = quality.quality,
                         torboxApiKey = settings?.torboxApiKey.orEmpty(),
                         realDebridApiKey = settings?.realDebridApiKey.orEmpty(),
                         debridOrder = order,
                         episodeHint = episodeHint,
                         forceRefresh = shouldForce
                     )
-                    val matchedStream = resolved.qualities.firstOrNull {
-                        it.quality.equals(quality.quality, ignoreCase = true)
-                    } ?: resolved.qualities.firstOrNull { it.isDefault }
-                        ?: resolved.qualities.firstOrNull()
-                    resolvedStreamHeaders = resolved.headers + (matchedStream?.headers ?: emptyMap())
-                    if (matchedStream != null && matchedStream.format.isNotBlank()) {
-                        resolvedFormatHint = matchedStream.format
+                    resolvedStreamHeaders = extResolved.headers
+                    if (extResolved.format.isNotBlank()) {
+                        resolvedFormatHint = extResolved.format
                     }
-                    matchedStream?.url ?: url
+                    extResolved.url.ifBlank { url }
                 }
             } else {
                 url
             }
 
             val finalHeaders = activeHeaders + resolvedStreamHeaders
-            val defaultSubIdx = if (session.hasUserSelectedSubtitle && session.selectedSubtitleIndex in subtitles.indices) {
-                session.selectedSubtitleIndex
-            } else 0
             val mediaSource = PlayerFactory.buildMediaSource(
                 context,
                 streamUrl,
@@ -649,7 +739,10 @@ fun PreparePlayerMediaSource(
                 defaultSubtitleIndex = defaultSubIdx
             )
             val isLiveStream = streamUrl.contains("cb_live_", ignoreCase = true) ||
-                streamUrl.contains("llhls.m3u8", ignoreCase = true)
+                streamUrl.contains("llhls.m3u8", ignoreCase = true) ||
+                streamUrl.startsWith("rtsp://", ignoreCase = true) ||
+                streamUrl.startsWith("rtsps://", ignoreCase = true) ||
+                resolvedFormatHint.equals("RTSP", ignoreCase = true)
             val currentPosMs = player.currentPosition.coerceAtLeast(0L)
             val wasFirstLoad = isFirstLoad
             val resumePosition = if (isLiveStream) {
@@ -665,6 +758,7 @@ fun PreparePlayerMediaSource(
             val wasPlaying = player.isPlaying || player.playWhenReady || isExplicitRetry
             session.lastRawUrl = url
             session.lastResolvedStreamUrl = streamUrl
+            session.lastExternalStreamUrl = streamUrl
             session.lastResolvedHeaders = finalHeaders
             session.lastSubtitleUrls = currentSubUrls
             onStreamResolved?.invoke(streamUrl, finalHeaders)

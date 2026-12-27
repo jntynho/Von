@@ -575,6 +575,8 @@ object CloudBackupCodec {
                 !link.torrentUrlHD.isNullOrBlank() ||
                 !link.torrentUrl4K.isNullOrBlank() ||
                 !link.torrentUrlVR.isNullOrBlank() ||
+                link.streamMode.equals("PART", ignoreCase = true) ||
+                link.partUrls.any { it.isNotBlank() } ||
                 !link.galleryScraperUrl.isNullOrBlank() ||
                 link.galleryUrls.isNotEmpty() ||
                 link.originalGalleryUrls.isNotEmpty() ||
@@ -755,6 +757,7 @@ object CloudBackupCodec {
             collectUrl(l.torrentUrlHD)
             collectUrl(l.torrentUrl4K)
             collectUrl(l.torrentUrlVR)
+            l.partUrls.forEach(::collectUrl)
             collectUrl(l.galleryScraperUrl)
             l.galleryUrls.forEach(::collectUrl)
             l.originalGalleryUrls.forEach(::collectUrl)
@@ -857,6 +860,20 @@ object CloudBackupCodec {
                 compressUrlToken(l.torrentUrl4K?.takeIf { it.isNotBlank() }, prefixes)?.let { obj.put("t4", it) }
                 compressUrlToken(l.torrentUrlVR?.takeIf { it.isNotBlank() }, prefixes)?.let { obj.put("tv", it) }
                 l.torrentSiteName?.takeIf { it.isNotBlank() }?.let { obj.put("ts", it) }
+                if (!l.streamMode.equals("STREAM", ignoreCase = true) && l.streamMode.isNotBlank()) {
+                    obj.put("sm", l.streamMode)
+                }
+                if (l.partUrls.any { it.isNotBlank() }) {
+                    obj.put(
+                        "pu",
+                        JSONArray(
+                            l.partUrls.map { part ->
+                                val cleanPart = part.trim()
+                                if (cleanPart.isEmpty()) "" else compressUrlToken(cleanPart, prefixes) ?: ""
+                            }
+                        )
+                    )
+                }
                 if (l.qualityPreference != "original" && l.qualityPreference.isNotBlank()) {
                     obj.put("qp", l.qualityPreference)
                 }
@@ -2051,6 +2068,8 @@ object CloudBackupCodec {
                         torrentUrl4K = readAnyUri(obj.optString("t4")),
                         torrentUrlVR = readAnyUri(obj.optString("tv")),
                         torrentSiteName = obj.optString("ts").takeIf { it.isNotBlank() },
+                        streamMode = obj.optString("sm", "STREAM").ifBlank { "STREAM" },
+                        partUrls = readStringList(obj.optJSONArray("pu")).map { readAnyUri(it).orEmpty() },
                         coverImage = readUrl(obj.optString("c", "")) ?: "",
                         coverOffset = obj.optDouble("co", 50.0).toFloat().coerceIn(0f, 100f),
                         aspectRatio = obj.optString("ar", "16:9").ifBlank { "16:9" },
@@ -2893,6 +2912,8 @@ object CloudBackupCodec {
                         torrentUrl4K = if (obj.isNull("torrentUrl4K")) null else obj.optString("torrentUrl4K").takeIf { it.isNotBlank() },
                         torrentUrlVR = if (obj.isNull("torrentUrlVR")) null else obj.optString("torrentUrlVR").takeIf { it.isNotBlank() },
                         torrentSiteName = if (obj.isNull("torrentSiteName")) null else obj.optString("torrentSiteName").takeIf { it.isNotBlank() },
+                        streamMode = obj.optString("streamMode", "STREAM").ifBlank { "STREAM" },
+                        partUrls = readStringList(obj.optJSONArray("partUrls")),
                         aspectRatio = obj.optString("aspectRatio", "16:9").ifBlank { "16:9" },
                         galleryUrls = gallery,
                         originalGalleryUrls = origGallery,

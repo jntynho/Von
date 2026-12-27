@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import kotlinx.coroutines.flow.first
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -385,6 +386,16 @@ internal fun SceneDetailsHeroSection(
                 wasMemoryCacheHit = wasHeroCacheHit || hasHeroLoadedOnce,
                 label = "scene_details_hero_reveal"
             )
+            val currentHeroRevealAlpha by androidx.compose.runtime.rememberUpdatedState(heroReveal.alpha)
+            LaunchedEffect(isHeroImageLoaded, isHeroImageFailed, coverUrl) {
+                if (isHeroImageLoaded && !isHeroImageFailed && coverUrl.isNotEmpty()) {
+                    if (lastLoadedCoverUrl != coverUrl || !hasHeroLoadedOnce) {
+                        androidx.compose.runtime.snapshotFlow { currentHeroRevealAlpha }.first { it >= 0.995f }
+                        lastLoadedCoverUrl = coverUrl
+                        hasHeroLoadedOnce = true
+                    }
+                }
+            }
 
             val showHeroShimmer = !isTrailerShowing && !hasHeroLoadedOnce && (
                 !isHeroCoverReady ||
@@ -427,8 +438,6 @@ internal fun SceneDetailsHeroSection(
                         if (state.result.dataSource == coil.decode.DataSource.MEMORY_CACHE) {
                             wasHeroCacheHit = true
                         }
-                        lastLoadedCoverUrl = coverUrl
-                        hasHeroLoadedOnce = true
                         isHeroImageLoaded = true
                         isHeroImageFailed = false
                     },
